@@ -45,7 +45,7 @@ import { cancelPaymentRefund, createPaymentRefund, getPaymentRefund } from '../.
 import CustomError from '../../src/errors/custom.error';
 import { logger } from '../../src/utils/logger.utils';
 import { getPaymentByMolliePaymentId, updatePayment } from '../../src/commercetools/payment.commercetools';
-import { getPaymentExtension } from '../../src/commercetools/extensions.commercetools';
+import { getPaymentExtensionUrl } from '../../src/commercetools/extensions.commercetools';
 import { createCartUpdateActions, createMollieCreatePaymentParams } from '../../src/utils/map.utils';
 import { changeTransactionState } from '../../src/commercetools/action.commercetools';
 import { makeCTMoney, shouldRefundStatusUpdate } from '../../src/utils/mollie.utils';
@@ -61,7 +61,7 @@ jest.mock('uuid', () => ({
 }));
 
 jest.mock('../../src/commercetools/extensions.commercetools', () => ({
-  getPaymentExtension: jest.fn(),
+  getPaymentExtensionUrl: jest.fn(),
 }));
 
 jest.mock('../../src/commercetools/payment.commercetools', () => ({
@@ -1344,11 +1344,7 @@ describe('Test handleCreatePayment', () => {
     (getCartFromPayment as jest.Mock).mockReturnValue(mockedCart);
     (getSingleMethodConfigObject as jest.Mock).mockReturnValueOnce(methodConfig);
     (createMolliePayment as jest.Mock).mockReturnValueOnce(molliePayment);
-    (getPaymentExtension as jest.Mock).mockReturnValueOnce({
-      destination: {
-        url: 'https://example.com',
-      },
-    });
+    (getPaymentExtensionUrl as jest.Mock).mockReturnValueOnce('https://example.com');
 
     (createMollieCreatePaymentParams as jest.Mock).mockReturnValueOnce({
       method: 'creditcard',

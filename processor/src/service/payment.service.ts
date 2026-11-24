@@ -6,7 +6,7 @@ import {
   createMollieCreatePaymentParams,
   mapCommercetoolsPaymentCustomFieldsToMollieListParams,
 } from '../utils/map.utils';
-import { CentPrecisionMoney, CustomObject, Extension, Payment, UpdateAction } from '@commercetools/platform-sdk';
+import { CentPrecisionMoney, CustomObject, Payment, UpdateAction } from '@commercetools/platform-sdk';
 import CustomError from '../errors/custom.error';
 import {
   cancelPayment,
@@ -54,8 +54,7 @@ import {
   setTransactionCustomType,
 } from '../commercetools/action.commercetools';
 import { getTransactionCustomTypeKey, readConfiguration } from '../utils/config.utils';
-import { getPaymentExtension } from '../commercetools/extensions.commercetools';
-import { HttpDestination } from '@commercetools/platform-sdk/dist/declarations/src/generated/models/extension';
+import { getPaymentExtensionUrl } from '../commercetools/extensions.commercetools';
 import { cancelPaymentRefund, createPaymentRefund, getPaymentRefund } from '../mollie/refund.mollie';
 import { ApplePaySessionRequest, CustomPayment, SupportedPaymentMethods } from '../types/mollie.types';
 import {
@@ -479,7 +478,7 @@ export const getPaymentStatusUpdateAction = (
  * @param ctPayment
  */
 export const handleCreatePayment = async (ctPayment: Payment): Promise<ControllerResponseType> => {
-  const extensionUrl = (((await getPaymentExtension()) as Extension)?.destination as HttpDestination).url;
+  const extensionUrl = await getPaymentExtensionUrl();
 
   const cart = await getCartFromPayment(ctPayment.id);
 
