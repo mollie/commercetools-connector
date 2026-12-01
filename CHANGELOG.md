@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 Changed
 
 - Reduced log output to identifiers
+- Node.js 24 runtime. The processor requires Node.js 24.22.1 or newer.
+- Updated dependencies, including the Merchant Center application kit 27 and React 19.
 
 Deprecated
 

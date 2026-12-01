@@ -1,5 +1,6 @@
 import { logger } from '../../src/utils/logger.utils';
 import { describe, test, expect, jest } from '@jest/globals';
+import { VERSION_STRING } from '../../src/utils/constant.utils';
 
 const { redactSensitiveFieldsFormatter } =
   jest.requireActual<typeof import('../../src/utils/logger.utils')>('../../src/utils/logger.utils');
@@ -68,5 +69,28 @@ describe('redactSensitiveFieldsFormatter', () => {
     expect(result.level).toBe('info');
     expect(result.message).toBe('test');
     expect(result[levelSymbol]).toBe('info');
+  });
+});
+
+describe('logger formatters', () => {
+  test('prefixes the message with the connector version and redacts sensitive keys', () => {
+    const loggers = jest.requireActual<typeof import('@commercetools-backend/loggers')>(
+      '@commercetools-backend/loggers',
+    );
+    const createApplicationLogger = jest.fn(loggers.createApplicationLogger);
+
+    jest.isolateModules(() => {
+      jest.doMock('@commercetools-backend/loggers', () => ({ ...loggers, createApplicationLogger }));
+      jest.requireActual('../../src/utils/logger.utils');
+    });
+
+    const formatters = createApplicationLogger.mock.calls[0][0]?.formatters ?? [];
+    const result = formatters.reduce<Record<string, unknown>>(
+      (info, formatter) => formatter.transform(info as never) as Record<string, unknown>,
+      { level: 'info', message: 'hello', cardToken: 'tkn_must_not_be_logged' },
+    );
+
+    expect(result.message).toBe(`[${VERSION_STRING}] - hello`);
+    expect(result.cardToken).toBe('[REDACTED]');
   });
 });

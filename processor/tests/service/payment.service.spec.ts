@@ -56,8 +56,9 @@ import { CreateParameters } from '@mollie/api-client/dist/types/binders/payments
 import { CreateParameters as CreateCaptureParameters } from '@mollie/api-client/dist/types/binders/payments/captures/parameters';
 
 const uuid = '5c8b0375-305a-4f19-ae8e-07806b101999';
-jest.mock('uuid', () => ({
-  v4: () => uuid,
+jest.mock('node:crypto', () => ({
+  ...jest.requireActual<typeof import('node:crypto')>('node:crypto'),
+  randomUUID: () => uuid,
 }));
 
 jest.mock('../../src/commercetools/extensions.commercetools', () => ({

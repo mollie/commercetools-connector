@@ -43,7 +43,7 @@ import {
   PaymentUpdateAction,
   Transaction,
 } from '@commercetools/platform-sdk/dist/declarations/src/generated/models/payment';
-import { v4 as uuid } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import {
   addInterfaceInteraction,
   changeTransactionInteractionId,
@@ -581,7 +581,7 @@ export const getCreatePaymentUpdateAction = async (
       sctm_action_type: ConnectorActions.CreatePayment,
       sctm_request: JSON.stringify(interfaceInteractionRequest),
       sctm_response: JSON.stringify(interfaceInteractionResponse),
-      sctm_id: uuid(),
+      sctm_id: randomUUID(),
       sctm_created_at: molliePayment.createdAt,
     };
 
