@@ -1,23 +1,6 @@
 import { describe, it, jest, beforeEach, expect, afterEach } from '@jest/globals';
 import { Request, Response, NextFunction } from 'express';
 import webhookRouter from '../../src/routes/processor.route';
-import { logger } from '../../src/utils/logger.utils';
-import { createPaymentExtension, deletePaymentExtension } from '../../src/commercetools/extensions.commercetools';
-import {
-  createCustomPaymentType,
-  createCustomPaymentInterfaceInteractionType,
-  createCustomTransactionType,
-} from '../../src/commercetools/customFields.commercetools';
-jest.mock('../../src/commercetools/extensions.commercetools', () => ({
-  deletePaymentExtension: jest.fn(),
-  createPaymentExtension: jest.fn(),
-}));
-
-jest.mock('../../src/commercetools/customFields.commercetools', () => ({
-  createCustomPaymentType: jest.fn(),
-  createCustomPaymentInterfaceInteractionType: jest.fn(),
-  createCustomTransactionType: jest.fn(),
-}));
 
 describe('Test src/route/processor.route.ts', () => {
   let req: Partial<Request>;
@@ -134,82 +117,10 @@ describe('Test src/route/processor.route.ts', () => {
     });
   });
 
-  describe('POST /install/', () => {
-    it('should return 200 if hostname is provided', async () => {
-      const layer = webhookRouter.stack.find(
-        //@ts-expect-error route should be always available
-        (layer) => layer.route.path === '/install' && layer.route.methods.post,
-      );
-      expect(layer).toBeDefined();
-
-      //@ts-expect-error handler should be always available
-      const handler = layer.route.stack[0].handle;
-
-      expect(handler).toBeDefined();
-
-      (createPaymentExtension as jest.Mock).mockReturnValueOnce(Promise.resolve());
-      (createCustomPaymentType as jest.Mock).mockReturnValueOnce(Promise.resolve());
-      (createCustomPaymentInterfaceInteractionType as jest.Mock).mockReturnValueOnce(Promise.resolve());
-      (createCustomTransactionType as jest.Mock).mockReturnValueOnce(Promise.resolve());
-
-      req = {
-        hostname: 'test.com',
-        secure: true,
-        protocol: 'https',
-      };
-
-      await handler(req as Request, res as Response, next);
-
-      expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.send).not.toHaveBeenCalled;
-    });
-
-    it('should return 400 if hostname is not provided', async () => {
-      const layer = webhookRouter.stack.find(
-        //@ts-expect-error route should be always available
-        (layer) => layer.route.path === '/install' && layer.route.methods.post,
-      );
-      expect(layer).toBeDefined();
-
-      //@ts-expect-error handler should be always available
-      const handler = layer.route.stack[0].handle;
-
-      expect(handler).toBeDefined();
-
-      req = {
-        hostname: '',
-        secure: true,
-        protocol: 'https',
-      };
-
-      await handler(req as Request, res as Response, next);
-
-      expect(logger.debug).toBeCalledTimes(1);
-      expect(logger.debug).toHaveBeenCalledWith('SCTM - install - Missing body parameters {extensionUrl}.');
-      expect(res.status).toHaveBeenCalledWith(400);
-      expect(res.send).not.toHaveBeenCalledWith();
-    });
-  });
-
-  describe('POST /uninstall/', () => {
-    it('should return 200', async () => {
-      const layer = webhookRouter.stack.find(
-        //@ts-expect-error route should be always available
-        (layer) => layer.route.path === '/uninstall' && layer.route.methods.post,
-      );
-      expect(layer).toBeDefined();
-
-      //@ts-expect-error handler should be always available
-      const handler = layer.route.stack[0].handle;
-
-      expect(handler).toBeDefined();
-
-      (deletePaymentExtension as jest.Mock).mockReturnValueOnce(Promise.resolve());
-
-      await handler(req as Request, res as Response, next);
-
-      expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.send).not.toHaveBeenCalledWith();
+  describe('removed install/uninstall routes', () => {
+    it.each(['/install', '/uninstall'])('should not register %s', (path) => {
+      const layer = webhookRouter.stack.find((layer) => layer.route?.path === path);
+      expect(layer).toBeUndefined();
     });
   });
 });

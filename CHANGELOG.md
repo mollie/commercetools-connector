@@ -12,7 +12,11 @@ Changed
 
 Deprecated
 
-- `CTP_SESSION_AUDIENCE` is no longer used and no longer required. The session audience is derived from the payment API extension URL.
+- `CTP_SESSION_AUDIENCE` is no longer used or required. The session audience is derived from the payment API extension URL.
+
+Removed
+
+- `POST /processor/install` and `POST /processor/uninstall` endpoints. Self-hosted setups run `npm run connector:post-deploy` and `npm run connector:pre-undeploy` instead. See [Self-hosting with Docker image](./docs/SelfHostingDockerImage.md#setup-scripts).
 
 ## v1.4.5
 
