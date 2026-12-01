@@ -12,12 +12,10 @@ jest.mock('../../src/commercetools/extensions.commercetools');
   'https://service-xyz.europe-west1.gcp.commercetools.app/processor' as never,
 );
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const layers = (serviceRouter as any).stack;
 
 describe('application router', () => {
   it('registers the session check before the /methods route', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const methodsIndex = layers.findIndex((layer: any) => layer.route?.path === '/methods');
 
     expect(methodsIndex).toBeGreaterThan(0);

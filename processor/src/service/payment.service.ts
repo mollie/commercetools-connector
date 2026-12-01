@@ -6,7 +6,14 @@ import {
   createMollieCreatePaymentParams,
   mapCommercetoolsPaymentCustomFieldsToMollieListParams,
 } from '../utils/map.utils';
-import { CentPrecisionMoney, CustomObject, Payment, UpdateAction } from '@commercetools/platform-sdk';
+import {
+  CentPrecisionMoney,
+  CustomObject,
+  Payment,
+  PaymentUpdateAction,
+  Transaction,
+  UpdateAction,
+} from '@commercetools/platform-sdk';
 import CustomError from '../errors/custom.error';
 import {
   cancelPayment,
@@ -39,10 +46,6 @@ import {
   shouldRefundStatusUpdate,
 } from '../utils/mollie.utils';
 import { getPaymentByMolliePaymentId, updatePayment } from '../commercetools/payment.commercetools';
-import {
-  PaymentUpdateAction,
-  Transaction,
-} from '@commercetools/platform-sdk/dist/declarations/src/generated/models/payment';
 import { randomUUID } from 'node:crypto';
 import {
   addInterfaceInteraction,
@@ -606,7 +609,6 @@ export const getCreatePaymentUpdateAction = async (
     }
 
     return Promise.resolve(actions);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } catch (error: any) {
     return Promise.reject(error);
   }

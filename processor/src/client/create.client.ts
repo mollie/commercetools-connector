@@ -1,7 +1,6 @@
 import { createClient } from './build.client';
-import { createApiBuilderFromCtpClient } from '@commercetools/platform-sdk';
+import { ByProjectKeyRequestBuilder, createApiBuilderFromCtpClient } from '@commercetools/platform-sdk';
 import { readConfiguration } from '../utils/config.utils';
-import { ByProjectKeyRequestBuilder } from '@commercetools/platform-sdk/dist/declarations/src/generated/client/by-project-key-request-builder';
 
 /**
  * Create client with apiRoot which can now be used to build requests to de Composable Commerce API

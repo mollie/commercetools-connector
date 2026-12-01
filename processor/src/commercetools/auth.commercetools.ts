@@ -1,7 +1,6 @@
 import { readConfiguration } from '../utils/config.utils';
 import fetch from 'node-fetch';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const getAccessToken = async (): Promise<any> => {
   const config = readConfiguration();
 

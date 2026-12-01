@@ -1,6 +1,6 @@
 import { apiSuccess } from '../api/success.api';
 import { ControllerResponseType } from '../types/controller.types';
-import { ExtensionInput } from '@commercetools/platform-sdk/dist/declarations/src/generated/models/extension';
+import { ExtensionInput } from '@commercetools/platform-sdk';
 import { logger } from '../utils/logger.utils';
 import { toErrorLog } from '../utils/error.utils';
 import { Request, Response } from 'express';
