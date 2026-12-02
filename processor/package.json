@@ -63,7 +63,7 @@
     "@commercetools/connect-payments-sdk": "^1.7.0",
     "@commercetools/platform-sdk": "^9.8.0",
     "@commercetools/ts-client": "^5.2.0",
-    "@mollie/api-client": "^4.0",
+    "@mollie/api-client": "~4.6.0",
     "body-parser": "^1.20.2",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",

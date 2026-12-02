@@ -11,6 +11,8 @@ export const VERSION_STRING = `${LIBRARY_NAME}/${LIBRARY_VERSION}`;
 
 export const MOLLIE_VERSION_STRINGS = [VERSION_STRING, MOLLIE_AGENT_INFO];
 
+export const MOLLIE_USER_AGENT = MOLLIE_VERSION_STRINGS.join(' ');
+
 export const CustomFields = {
   payment: {
     defaultCustomTypeKey: 'sctm-payment-custom-type',

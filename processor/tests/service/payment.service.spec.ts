@@ -24,7 +24,13 @@ import {
   CustomFields as CustomFieldName,
   MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM,
 } from '../../src/utils/constant.utils';
-import { Payment as molliePayment, PaymentStatus, Refund, RefundStatus } from '@mollie/api-client';
+import {
+  Payment as molliePayment,
+  PaymentRefundCreateParams,
+  PaymentStatus,
+  Refund,
+  RefundStatus,
+} from '@mollie/api-client';
 import {
   ChangeTransactionState,
   CTTransaction,
@@ -52,8 +58,7 @@ import { makeCTMoney, shouldRefundStatusUpdate } from '../../src/utils/mollie.ut
 import { getCartFromPayment, updateCart } from '../../src/commercetools/cart.commercetools';
 import { calculateTotalSurchargeAmount } from '../../src/utils/app.utils';
 import { removeCartMollieCustomLineItem } from '../../src/service/cart.service';
-import { CreateParameters } from '@mollie/api-client/dist/types/binders/payments/refunds/parameters';
-import { CreateParameters as CreateCaptureParameters } from '@mollie/api-client/dist/types/binders/payments/captures/parameters';
+import { CreateCaptureParameters } from '../../src/types/mollie.types';
 
 const uuid = '5c8b0375-305a-4f19-ae8e-07806b101999';
 jest.mock('node:crypto', () => ({
@@ -1499,7 +1504,7 @@ describe('Test handleCreateRefund', () => {
       id: 'fake_refund_id',
     });
 
-    const paymentCreateRefundParams: CreateParameters = {
+    const paymentCreateRefundParams: PaymentRefundCreateParams = {
       paymentId: 'tr_123123',
       amount: {
         value: '10.00',
@@ -1606,7 +1611,7 @@ describe('Test handleCreateRefund', () => {
       id: 'fake_refund_id',
     });
 
-    const paymentCreateRefundParams: CreateParameters = {
+    const paymentCreateRefundParams: PaymentRefundCreateParams = {
       paymentId: targetedMolliePaymentId,
       amount: {
         value: '10.00',
@@ -1720,7 +1725,7 @@ describe('Test handleCreateRefund', () => {
       id: 'fake_refund_id',
     });
 
-    const paymentCreateRefundParams: CreateParameters = {
+    const paymentCreateRefundParams: PaymentRefundCreateParams = {
       paymentId: targetedMolliePaymentId,
       amount: {
         value: '10.00',

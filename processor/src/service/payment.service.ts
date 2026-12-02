@@ -1,6 +1,16 @@
 import { ControllerResponseType } from '../types/controller.types';
 import { CancelStatusText, ConnectorActions, CustomFields, PAY_LATER_ENUMS } from '../utils/constant.utils';
-import { Capture, Method, Payment as MPayment, PaymentMethod, PaymentStatus, Refund } from '@mollie/api-client';
+import {
+  Capture,
+  Method,
+  Payment as MPayment,
+  PaymentMethod,
+  PaymentRefundCancelParams,
+  PaymentRefundCreateParams,
+  PaymentRefundGetParams,
+  PaymentStatus,
+  Refund,
+} from '@mollie/api-client';
 import {
   createCartUpdateActions,
   createMollieCreatePaymentParams,
@@ -59,7 +69,12 @@ import {
 import { getTransactionCustomTypeKey, readConfiguration } from '../utils/config.utils';
 import { getPaymentExtensionUrl } from '../commercetools/extensions.commercetools';
 import { cancelPaymentRefund, createPaymentRefund, getPaymentRefund } from '../mollie/refund.mollie';
-import { ApplePaySessionRequest, CustomPayment, SupportedPaymentMethods } from '../types/mollie.types';
+import {
+  ApplePaySessionRequest,
+  CreateCaptureParameters,
+  CustomPayment,
+  SupportedPaymentMethods,
+} from '../types/mollie.types';
 import {
   calculateTotalSurchargeAmount,
   convertCentToEUR,
@@ -70,9 +85,6 @@ import {
 import { getMethodConfigObjects, getSingleMethodConfigObject } from '../commercetools/customObjects.commercetools';
 import { getCartFromPayment, updateCart } from '../commercetools/cart.commercetools';
 import { removeCartMollieCustomLineItem } from './cart.service';
-import { CancelParameters, CreateParameters } from '@mollie/api-client/dist/types/binders/payments/refunds/parameters';
-import ApplePaySession from '@mollie/api-client/dist/types/data/applePaySession/ApplePaySession';
-import { CreateParameters as CreateCaptureParameters } from '@mollie/api-client/dist/types/binders/payments/captures/parameters';
 import { logger } from '../utils/logger.utils';
 import { toErrorLog } from '../utils/error.utils';
 
@@ -656,7 +668,7 @@ export const handleCreateRefund = async (ctPayment: Payment): Promise<Controller
     throw new CustomError(400, 'SCTM - handleCreateRefund - Cannot find valid success charge transaction');
   }
 
-  const paymentCreateRefundParams: CreateParameters = {
+  const paymentCreateRefundParams: PaymentRefundCreateParams = {
     paymentId: successChargeTransaction?.interactionId as string,
     amount: makeMollieAmount(initialRefundTransaction?.amount as CentPrecisionMoney),
   };
@@ -739,7 +751,7 @@ export const handlePaymentCancelRefund = async (ctPayment: Payment): Promise<Con
    * end deprecated
    */
 
-  const paymentGetRefundParams: CancelParameters = {
+  const paymentGetRefundParams: PaymentRefundGetParams = {
     paymentId: successChargeTransaction?.interactionId as string,
   };
 
@@ -758,7 +770,7 @@ export const handlePaymentCancelRefund = async (ctPayment: Payment): Promise<Con
     );
   }
 
-  const paymentCancelRefundParams: CancelParameters = {
+  const paymentCancelRefundParams: PaymentRefundCancelParams = {
     paymentId: successChargeTransaction?.interactionId as string,
   };
 
@@ -907,7 +919,7 @@ export const handleGetApplePaySession = async (ctPayment: Payment): Promise<Cont
     ctPayment.id,
   );
 
-  const session: ApplePaySession = await getApplePaySession(requestOptions);
+  const session = await getApplePaySession(requestOptions);
 
   const ctActions: UpdateAction[] = [
     setCustomFields(CustomFields.applePay.session.response, JSON.stringify(session)),

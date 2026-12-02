@@ -11,18 +11,21 @@ import { initMollieClient, initMollieClientForApplePaySession } from '../client/
 import CustomError from '../errors/custom.error';
 import { logger } from '../utils/logger.utils';
 import { toErrorLog } from '../utils/error.utils';
-import { ApplePaySessionRequest, CustomPayment } from '../types/mollie.types';
+import {
+  ApplePaySessionRequest,
+  CreateCaptureParameters,
+  CustomPayment,
+  MollieMethodList,
+} from '../types/mollie.types';
 import { getApiKey } from '../utils/config.utils';
-import { MOLLIE_VERSION_STRINGS } from '../utils/constant.utils';
+import { MOLLIE_USER_AGENT } from '../utils/constant.utils';
 import fetch from 'node-fetch';
-import ApplePaySession from '@mollie/api-client/dist/types/data/applePaySession/ApplePaySession';
-import { CreateParameters } from '@mollie/api-client/dist/types/binders/payments/captures/parameters';
 
-const HEADER = {
+const getMollieHeaders = () => ({
   'Content-Type': 'application/json',
   Authorization: `Bearer ${getApiKey()}`,
-  versionStrings: MOLLIE_VERSION_STRINGS,
-};
+  'User-Agent': MOLLIE_USER_AGENT,
+});
 
 /**
  * Creates a Mollie payment using the provided payment parameters.
@@ -118,7 +121,7 @@ export const createPaymentWithCustomMethod = async (paymentParams: PaymentCreate
   try {
     const response = await fetch('https://api.mollie.com/v2/payments', {
       method: 'POST',
-      headers: HEADER,
+      headers: getMollieHeaders(),
       body: JSON.stringify(paymentParams),
     });
 
@@ -153,8 +156,9 @@ export const createPaymentWithCustomMethod = async (paymentParams: PaymentCreate
   }
 };
 
-export const getAllPaymentMethods = async (options: MethodsListParams): Promise<Method[]> => {
+export const getAllPaymentMethods = async (options: MethodsListParams): Promise<MollieMethodList> => {
   let errorMessage;
+  let status;
 
   try {
     const queryParams = new URLSearchParams(options as any).toString();
@@ -162,15 +166,28 @@ export const getAllPaymentMethods = async (options: MethodsListParams): Promise<
 
     const response = await fetch(url, {
       method: 'GET',
-      headers: HEADER,
+      headers: getMollieHeaders(),
     });
+    status = response.status;
 
     const data = await response.json();
+
+    if (!response.ok) {
+      errorMessage = `SCTM - getAllPaymentMethods - error: ${data?.detail ?? response.statusText}`;
+      logger.error(errorMessage, {
+        status,
+        title: data?.title,
+      });
+
+      throw new CustomError(400, errorMessage);
+    }
+
     return data;
   } catch (error: unknown) {
     if (!errorMessage) {
       errorMessage = 'SCTM - getAllPaymentMethods - Failed to get all payment methods with unknown errors';
       logger.error(errorMessage, {
+        status,
         error: toErrorLog(error),
       });
     }
@@ -179,7 +196,7 @@ export const getAllPaymentMethods = async (options: MethodsListParams): Promise<
   }
 };
 
-export const getApplePaySession = async (options: ApplePaySessionRequest): Promise<ApplePaySession> => {
+export const getApplePaySession = async (options: ApplePaySessionRequest) => {
   try {
     return await initMollieClientForApplePaySession().applePay.requestPaymentSession(options);
   } catch (error: unknown) {
@@ -197,7 +214,7 @@ export const getApplePaySession = async (options: ApplePaySessionRequest): Promi
   }
 };
 
-export const createCapturePayment = async (options: CreateParameters): Promise<Capture | CustomError> => {
+export const createCapturePayment = async (options: CreateCaptureParameters): Promise<Capture | CustomError> => {
   try {
     return await initMollieClient().paymentCaptures.create(options);
   } catch (error: unknown) {
@@ -217,17 +234,11 @@ export const createCapturePayment = async (options: CreateParameters): Promise<C
 
 export const releaseAuthorizationPayment = async (molliePaymentId: string): Promise<void> => {
   try {
-    const response = await fetch(`https://api.mollie.com/v2/payments/${molliePaymentId}/release-authorization`, {
-      method: 'POST',
-      headers: HEADER,
-    });
+    await initMollieClient().payments.releaseAuthorization(molliePaymentId);
 
-    if (response.status === 202) {
-      logger.debug(
-        `SCTM - releaseAuthorizationPayment - Authorization payment released successfully for payment ${molliePaymentId}`,
-      );
-    }
-    return;
+    logger.debug(
+      `SCTM - releaseAuthorizationPayment - Authorization payment released successfully for payment ${molliePaymentId}`,
+    );
   } catch (error: unknown) {
     let errorMessage;
 
