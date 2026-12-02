@@ -14,7 +14,6 @@ import { logger } from '../../src/utils/logger.utils';
 import CustomError from '../../src/errors/custom.error';
 import { MOLLIE_AGENT_INFO, VERSION_STRING } from '../../src/utils/constant.utils';
 import { getApiKey } from '../../src/utils/config.utils';
-import fetch from 'node-fetch';
 
 const USER_AGENT = `${VERSION_STRING} ${MOLLIE_AGENT_INFO}`;
 
@@ -44,8 +43,7 @@ jest.mock('../../src/client/mollie.client', () => ({
   })),
 }));
 
-// @ts-expect-error: Mock fetch globally
-fetch = jest.fn() as jest.Mock;
+global.fetch = jest.fn() as unknown as typeof fetch;
 
 describe('createMolliePayment', () => {
   afterEach(() => {

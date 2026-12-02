@@ -15,6 +15,7 @@ Changed
 - The processor calls commercetools through `@commercetools/ts-client` and `@commercetools/platform-sdk` 9 instead of `@commercetools/sdk-client-v2`. In errors from commercetools API calls, `code` is now the commercetools error code, and a 404 error has the message `URI not found: <uri>`.
 - Updated the Mollie API client to 4.6.
 - The processor sends its version and the Mollie partner ID in the `User-Agent` header on every Mollie API call.
+- The processor uses Node's built-in `fetch` instead of `node-fetch`.
 
 Deprecated
 

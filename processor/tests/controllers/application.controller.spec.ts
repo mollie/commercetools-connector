@@ -1,9 +1,8 @@
 import { describe, jest, it, expect, beforeEach } from '@jest/globals';
 import { Request, Response } from 'express';
-import fetch from 'node-fetch';
 import { getMethods } from '../../src/controllers/application.controller';
 
-jest.mock('node-fetch', () => jest.fn());
+global.fetch = jest.fn() as unknown as typeof fetch;
 
 describe('Test application.controller.ts', () => {
   let res: Partial<Response>;

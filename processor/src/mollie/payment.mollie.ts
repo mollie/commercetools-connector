@@ -19,7 +19,6 @@ import {
 } from '../types/mollie.types';
 import { getApiKey } from '../utils/config.utils';
 import { MOLLIE_USER_AGENT } from '../utils/constant.utils';
-import fetch from 'node-fetch';
 
 const getMollieHeaders = () => ({
   'Content-Type': 'application/json',
