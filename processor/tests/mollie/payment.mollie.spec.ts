@@ -12,7 +12,7 @@ import {
 import { Locale, MethodInclude, MollieApiError, PaymentCreateParams } from '@mollie/api-client';
 import { logger } from '../../src/utils/logger.utils';
 import CustomError from '../../src/errors/custom.error';
-import { MOLLIE_AGENT_INFO, VERSION_STRING } from '../../src/utils/constant.utils';
+import { MOLLIE_AGENT_INFO, MOLLIE_REQUEST_TIMEOUT_MS, VERSION_STRING } from '../../src/utils/constant.utils';
 import { getApiKey } from '../../src/utils/config.utils';
 
 const USER_AGENT = `${VERSION_STRING} ${MOLLIE_AGENT_INFO}`;
@@ -162,6 +162,7 @@ describe('createPaymentWithCustomMethod', () => {
       method: 'POST',
       headers,
       body: JSON.stringify(paymentParams),
+      signal: expect.any(AbortSignal),
     });
   });
 
@@ -214,6 +215,7 @@ describe('createPaymentWithCustomMethod', () => {
         method: 'POST',
         headers,
         body: JSON.stringify(paymentParams),
+        signal: expect.any(AbortSignal),
       });
 
       expect(logger.error).toHaveBeenCalledTimes(1);
@@ -270,6 +272,7 @@ describe('createPaymentWithCustomMethod', () => {
         method: 'POST',
         headers,
         body: JSON.stringify(paymentParams),
+        signal: expect.any(AbortSignal),
       });
 
       expect(logger.error).toHaveBeenCalledTimes(1);
@@ -314,6 +317,7 @@ describe('createPaymentWithCustomMethod', () => {
         method: 'POST',
         headers,
         body: JSON.stringify(paymentParams),
+        signal: expect.any(AbortSignal),
       });
 
       expect(logger.error).toHaveBeenCalledTimes(1);
@@ -351,6 +355,37 @@ describe('createPaymentWithCustomMethod', () => {
     expect((error as CustomError).statusCode).toBe(400);
     expect((error as CustomError).message).toBe(errorMessage);
   });
+
+  it('should abort the request after the Mollie request timeout and throw a general error', async () => {
+    const paymentParams: PaymentCreateParams = {
+      amount: {
+        value: '10.00',
+        currency: 'EUR',
+      },
+      description: 'Test payment',
+    };
+    const errorMessage = 'SCTM - createPaymentWithCustomMethod - Failed to create a payment with unknown errors';
+    const timeoutSpy = jest.spyOn(AbortSignal, 'timeout');
+
+    (fetch as unknown as jest.Mock).mockImplementation(async () => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    });
+
+    try {
+      const error = await createPaymentWithCustomMethod(paymentParams).catch((e: unknown) => e);
+
+      expect(timeoutSpy).toHaveBeenCalledWith(MOLLIE_REQUEST_TIMEOUT_MS);
+      expect(fetch).toHaveBeenCalledWith(
+        'https://api.mollie.com/v2/payments',
+        expect.objectContaining({ signal: timeoutSpy.mock.results[0].value }),
+      );
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(error).toBeInstanceOf(CustomError);
+      expect((error as CustomError).message).toBe(errorMessage);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+  });
 });
 
 describe('getAllPaymentMethods', () => {
@@ -387,6 +422,7 @@ describe('getAllPaymentMethods', () => {
         Authorization: `Bearer ${getApiKey()}`,
         'User-Agent': USER_AGENT,
       },
+      signal: expect.any(AbortSignal),
     });
   });
 
@@ -471,6 +507,29 @@ describe('getAllPaymentMethods', () => {
     expect(error).toBeInstanceOf(CustomError);
     expect((error as CustomError).statusCode).toBe(400);
     expect((error as CustomError).message).toBe(unknownErrorMessage);
+  });
+
+  it('should abort the request after the Mollie request timeout and throw a general error', async () => {
+    const timeoutSpy = jest.spyOn(AbortSignal, 'timeout');
+
+    (fetch as unknown as jest.Mock).mockImplementation(async () => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    });
+
+    try {
+      const error = await getAllPaymentMethods(options).catch((e: unknown) => e);
+
+      expect(timeoutSpy).toHaveBeenCalledWith(MOLLIE_REQUEST_TIMEOUT_MS);
+      expect(fetch).toHaveBeenCalledWith(
+        methodsEndpoint,
+        expect.objectContaining({ signal: timeoutSpy.mock.results[0].value }),
+      );
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(error).toBeInstanceOf(CustomError);
+      expect((error as CustomError).message).toBe(unknownErrorMessage);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
   });
 });
 

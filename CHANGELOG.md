@@ -16,6 +16,7 @@ Changed
 - Updated the Mollie API client to 4.6.
 - The processor sends its version and the Mollie partner ID in the `User-Agent` header on every Mollie API call.
 - The processor uses Node's built-in `fetch` instead of `node-fetch`.
+- Direct Mollie API requests from the processor time out after 8 seconds.
 
 Deprecated
 

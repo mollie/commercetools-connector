@@ -13,6 +13,9 @@ export const MOLLIE_VERSION_STRINGS = [VERSION_STRING, MOLLIE_AGENT_INFO];
 
 export const MOLLIE_USER_AGENT = MOLLIE_VERSION_STRINGS.join(' ');
 
+// Stays below PAYMENT_EXTENSION_TIMEOUT_MS
+export const MOLLIE_REQUEST_TIMEOUT_MS = 8000;
+
 export const CustomFields = {
   payment: {
     defaultCustomTypeKey: 'sctm-payment-custom-type',

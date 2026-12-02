@@ -18,7 +18,7 @@ import {
   MollieMethodList,
 } from '../types/mollie.types';
 import { getApiKey } from '../utils/config.utils';
-import { MOLLIE_USER_AGENT } from '../utils/constant.utils';
+import { MOLLIE_REQUEST_TIMEOUT_MS, MOLLIE_USER_AGENT } from '../utils/constant.utils';
 
 const getMollieHeaders = () => ({
   'Content-Type': 'application/json',
@@ -122,6 +122,7 @@ export const createPaymentWithCustomMethod = async (paymentParams: PaymentCreate
       method: 'POST',
       headers: getMollieHeaders(),
       body: JSON.stringify(paymentParams),
+      signal: AbortSignal.timeout(MOLLIE_REQUEST_TIMEOUT_MS),
     });
 
     const data = await response.json();
@@ -166,6 +167,7 @@ export const getAllPaymentMethods = async (options: MethodsListParams): Promise<
     const response = await fetch(url, {
       method: 'GET',
       headers: getMollieHeaders(),
+      signal: AbortSignal.timeout(MOLLIE_REQUEST_TIMEOUT_MS),
     });
     status = response.status;
 

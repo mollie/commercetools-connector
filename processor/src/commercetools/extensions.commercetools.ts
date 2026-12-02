@@ -4,6 +4,8 @@ import { readConfiguration } from '../utils/config.utils';
 
 export const PAYMENT_EXTENSION_KEY = 'sctm-payment-create-update-extension';
 
+export const PAYMENT_EXTENSION_TIMEOUT_MS = 10000;
+
 export async function createPaymentExtension(applicationUrl: string): Promise<void> {
   const apiRoot = createApiRoot();
   const { clientId, clientSecret } = readConfiguration().commerceTools;
@@ -35,7 +37,7 @@ export async function createPaymentExtension(applicationUrl: string): Promise<vo
             actions: ['Create', 'Update'],
           },
         ],
-        timeoutInMs: 10000,
+        timeoutInMs: PAYMENT_EXTENSION_TIMEOUT_MS,
       },
     })
     .execute();
