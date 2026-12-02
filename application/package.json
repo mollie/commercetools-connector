@@ -113,7 +113,8 @@
     "@types/react-router": "<6",
     "@types/react-router-dom": "<6",
     "cross-spawn": "^7.0.6",
-    "**/@chakra-ui/cli/zod": "^4.6.6"
+    "**/@chakra-ui/cli/zod": "^4.6.6",
+    "**/sockjs/websocket-driver": "^0.8.3"
   },
   "devDependencies": {
     "@testing-library/cypress": "^10.0.2",
