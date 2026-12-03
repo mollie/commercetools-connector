@@ -16,7 +16,11 @@ import { readConfiguration } from './utils/config.utils';
 import { errorMiddleware } from './middleware/error.middleware';
 
 // Read env variables
-readConfiguration();
+const configuration = readConfiguration();
+
+if (configuration.commerceTools.authMode === '0') {
+  logger.warn('AUTHENTICATION_MODE is deprecated and ignored. Authentication is always on.');
+}
 
 const PORT = 8080;
 

@@ -68,7 +68,7 @@ describe('basicAuthMiddleware', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it('should return 403 when credentials do not match', () => {
+  it('should return 401 when credentials do not match', () => {
     const invalidCredentials = Buffer.from('wrong-id:wrong-secret').toString('base64');
     req.headers = {
       authorization: `Basic ${invalidCredentials}`,
@@ -76,12 +76,12 @@ describe('basicAuthMiddleware', () => {
 
     basicAuthMiddleware(req as Request, res as Response, next);
 
-    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.status).toHaveBeenCalledWith(401);
     expect(res.json).toHaveBeenCalledWith({ error: 'Invalid credentials' });
     expect(next).not.toHaveBeenCalled();
   });
 
-  it('should return 403 when client ID is correct but secret is wrong', () => {
+  it('should return 401 when client ID is correct but secret is wrong', () => {
     const invalidCredentials = Buffer.from('test-client-id:wrong-secret').toString('base64');
     req.headers = {
       authorization: `Basic ${invalidCredentials}`,
@@ -89,12 +89,12 @@ describe('basicAuthMiddleware', () => {
 
     basicAuthMiddleware(req as Request, res as Response, next);
 
-    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.status).toHaveBeenCalledWith(401);
     expect(res.json).toHaveBeenCalledWith({ error: 'Invalid credentials' });
     expect(next).not.toHaveBeenCalled();
   });
 
-  it('should return 403 when client secret is correct but ID is wrong', () => {
+  it('should return 401 when client secret is correct but ID is wrong', () => {
     const invalidCredentials = Buffer.from('wrong-id:test-client-secret').toString('base64');
     req.headers = {
       authorization: `Basic ${invalidCredentials}`,
@@ -102,7 +102,7 @@ describe('basicAuthMiddleware', () => {
 
     basicAuthMiddleware(req as Request, res as Response, next);
 
-    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.status).toHaveBeenCalledWith(401);
     expect(res.json).toHaveBeenCalledWith({ error: 'Invalid credentials' });
     expect(next).not.toHaveBeenCalled();
   });

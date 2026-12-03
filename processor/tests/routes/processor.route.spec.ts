@@ -1,6 +1,32 @@
 import { describe, it, jest, beforeEach, expect, afterEach } from '@jest/globals';
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, Router } from 'express';
 import webhookRouter from '../../src/routes/processor.route';
+import { basicAuthMiddleware } from '../../src/middleware/basicAuth.middleware';
+
+const getPostRootHandlers = (router: Router) =>
+  router.stack.find((layer) => layer.route?.path === '/')?.route?.stack.map((layer) => layer.handle) ?? [];
+
+const loadRouterWithAuthMode = (authMode: string) => {
+  const replacedAuthMode = jest.replaceProperty(process.env, 'AUTHENTICATION_MODE', authMode);
+  let loaded = {} as { router: Router; middleware: typeof basicAuthMiddleware };
+
+  try {
+    jest.isolateModules(() => {
+      loaded = {
+        router: jest.requireActual<typeof import('../../src/routes/processor.route')>(
+          '../../src/routes/processor.route',
+        ).default,
+        middleware: jest.requireActual<typeof import('../../src/middleware/basicAuth.middleware')>(
+          '../../src/middleware/basicAuth.middleware',
+        ).basicAuthMiddleware,
+      };
+    });
+  } finally {
+    replacedAuthMode.restore();
+  }
+
+  return loaded;
+};
 
 describe('Test src/route/processor.route.ts', () => {
   let req: Partial<Request>;
@@ -55,7 +81,7 @@ describe('Test src/route/processor.route.ts', () => {
       expect(layer).toBeDefined();
 
       //@ts-expect-error handler should be always available
-      const handler = layer.route.stack[0].handle;
+      const handler = layer.route.stack[1].handle;
 
       expect(handler).toBeDefined();
 
@@ -114,6 +140,39 @@ describe('Test src/route/processor.route.ts', () => {
 
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.send).not.toHaveBeenCalled();
+    });
+
+    it('should always run basicAuthMiddleware and return 401 without credentials', () => {
+      const [authHandler] = getPostRootHandlers(webhookRouter);
+      req = { headers: {} };
+
+      authHandler(req as Request, res as Response, next);
+
+      expect(authHandler).toBe(basicAuthMiddleware);
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('should return 401 for wrong credentials', () => {
+      const [authHandler] = getPostRootHandlers(webhookRouter);
+      req = {
+        headers: { authorization: `Basic ${Buffer.from('wrong-id:wrong-secret').toString('base64')}` },
+      };
+
+      authHandler(req as Request, res as Response, next);
+
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(res.json).toHaveBeenCalledWith({ error: 'Invalid credentials' });
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it.each(['0', '1'])('should guard POST / with basicAuthMiddleware when AUTHENTICATION_MODE is %s', (authMode) => {
+      const { router, middleware } = loadRouterWithAuthMode(authMode);
+
+      const handlers = getPostRootHandlers(router);
+
+      expect(handlers).toHaveLength(2);
+      expect(handlers[0]).toBe(middleware);
     });
   });
 

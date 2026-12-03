@@ -21,6 +21,7 @@ Changed
 Deprecated
 
 - `CTP_SESSION_AUDIENCE` is no longer used or required. The session audience is derived from the payment API extension URL.
+- `AUTHENTICATION_MODE` is deprecated and ignored. The payment API extension always requires Basic auth with the commercetools client ID and secret. Wrong credentials return HTTP 401.
 
 Removed
 
