@@ -1,13 +1,46 @@
-import { Method, MollieClient, Payment } from '@mollie/api-client';
+import { Amount as MollieAmount, PaymentRequest, PaymentResponse, RefundResponse } from 'mollie-api-typescript/models';
+import {
+  ListAllMethodsRequest,
+  ListAllMethodsResponse,
+  ListMethodsRequest,
+  ListMethodsResponse,
+  ListRefundsResponseBody,
+} from 'mollie-api-typescript/models/operations';
 
-// Not exported at the package root of @mollie/api-client 4.6
-export type Amount = Payment['amount'];
-export type CreateCaptureParameters = Parameters<MollieClient['paymentCaptures']['create']>[0];
+export type Amount = MollieAmount;
+export type MolliePayment = PaymentResponse;
+export type MollieRefund = RefundResponse;
+export type MollieRefundListItem = ListRefundsResponseBody['embedded']['refunds'][number];
+export type MollieMethod = ListMethodsResponse['embedded']['methods'][number];
+export type MethodsListParams = ListMethodsRequest;
+export type AllMethodsListParams = ListAllMethodsRequest;
 
-// Raw response of GET /v2/methods/all
+// `include` goes into the query string, everything else into the request body
+export type PaymentCreateParams = PaymentRequest & { include?: string };
+
+export type CreateCaptureParameters = {
+  paymentId: string;
+  amount?: Amount;
+  description?: string;
+};
+
+export type PaymentRefundCreateParams = {
+  paymentId: string;
+  amount: Amount;
+};
+
+export type PaymentRefundGetParams = {
+  paymentId: string;
+};
+
+export type PaymentRefundCancelParams = {
+  paymentId: string;
+};
+
+// Response of GET /application/methods, keeps the raw Mollie shape the Merchant Center app reads
 export type MollieMethodList = {
   count: number;
-  _embedded: { methods: Method[] };
+  _embedded: { methods: ListAllMethodsResponse['embedded']['methods'] };
 };
 
 export type ParsedMethodsRequestType = {
@@ -32,7 +65,7 @@ export type CustomPayment = Readonly<{
   id: string;
   createdAt: string;
   method: CustomPaymentMethod;
-  _links?: { checkout?: { href: string } };
+  links?: { checkout?: { href: string } };
 }>;
 
 export enum SupportedPaymentMethods {

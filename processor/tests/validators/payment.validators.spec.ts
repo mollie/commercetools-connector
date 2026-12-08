@@ -21,17 +21,6 @@ import SkipError from '../../src/errors/skip.error';
 import { logger } from '../../src/utils/logger.utils';
 import { getSingleMethodConfigObject } from '../../src/commercetools/customObjects.commercetools';
 
-jest.mock('@mollie/api-client', () => ({
-  PaymentMethod: {
-    applepay: 'applepay',
-    paypal: 'paypal',
-    dummy: 'dummy',
-    creditcard: 'creditcard',
-    giftcard: 'giftcard',
-    banktransfer: 'banktransfer',
-  },
-}));
-
 jest.mock('../../src/commercetools/customObjects.commercetools', () => ({
   getMethodConfigObjects: jest.fn().mockReturnValue([
     {

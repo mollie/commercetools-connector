@@ -17,14 +17,21 @@ describe('Test application.controller.ts', () => {
   });
 
   it('should respond with 400 when Mollie rejects the methods request', async () => {
-    const detail = 'Missing authentication, or failed to authenticate';
+    const detail = 'The locale is invalid';
+    const mollieError = {
+      status: 400,
+      title: 'Bad Request',
+      detail,
+      _links: { documentation: { href: 'https://docs.mollie.com', type: 'text/html' } },
+    };
 
     (fetch as unknown as jest.Mock).mockImplementation(async () =>
-      Promise.resolve({
-        json: () => Promise.resolve({ status: 401, title: 'Unauthorized Request', detail }),
-        ok: false,
-        status: 401,
-      }),
+      Promise.resolve(
+        new Response(JSON.stringify(mollieError), {
+          status: 400,
+          headers: { 'Content-Type': 'application/hal+json' },
+        }),
+      ),
     );
 
     await getMethods({} as Request, res as Response);

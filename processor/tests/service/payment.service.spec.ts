@@ -24,13 +24,7 @@ import {
   CustomFields as CustomFieldName,
   MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM,
 } from '../../src/utils/constant.utils';
-import {
-  Payment as molliePayment,
-  PaymentRefundCreateParams,
-  PaymentStatus,
-  Refund,
-  RefundStatus,
-} from '@mollie/api-client';
+import { PaymentResponseStatus, RefundResponseStatus } from 'mollie-api-typescript/models';
 import {
   ChangeTransactionState,
   CTTransaction,
@@ -46,8 +40,14 @@ import {
   listPaymentMethods,
   createCapturePayment,
   releaseAuthorizationPayment,
+  createPaymentWithCustomMethod,
 } from '../../src/mollie/payment.mollie';
-import { cancelPaymentRefund, createPaymentRefund, getPaymentRefund } from '../../src/mollie/refund.mollie';
+import {
+  cancelPaymentRefund,
+  createPaymentRefund,
+  getPaymentRefund,
+  listPaymentRefunds,
+} from '../../src/mollie/refund.mollie';
 import CustomError from '../../src/errors/custom.error';
 import { logger } from '../../src/utils/logger.utils';
 import { getPaymentByMolliePaymentId, updatePayment } from '../../src/commercetools/payment.commercetools';
@@ -58,7 +58,13 @@ import { makeCTMoney, shouldRefundStatusUpdate } from '../../src/utils/mollie.ut
 import { getCartFromPayment, updateCart } from '../../src/commercetools/cart.commercetools';
 import { calculateTotalSurchargeAmount } from '../../src/utils/app.utils';
 import { removeCartMollieCustomLineItem } from '../../src/service/cart.service';
-import { CreateCaptureParameters } from '../../src/types/mollie.types';
+import {
+  CreateCaptureParameters,
+  MolliePayment,
+  MollieRefund,
+  MollieRefundListItem,
+  PaymentRefundCreateParams,
+} from '../../src/types/mollie.types';
 
 const uuid = '5c8b0375-305a-4f19-ae8e-07806b101999';
 jest.mock('node:crypto', () => ({
@@ -104,6 +110,7 @@ jest.mock('../../src/mollie/payment.mollie', () => ({
 }));
 
 jest.mock('../../src/mollie/refund.mollie', () => ({
+  listPaymentRefunds: jest.fn(),
   cancelPaymentRefund: jest.fn(),
   getPaymentRefund: jest.fn(),
   createPaymentRefund: jest.fn(),
@@ -150,7 +157,7 @@ describe('Test listPaymentMethodsByPayment', () => {
           svg: 'https://www.mollie.com/external/icons/payment-methods/paypal.svg',
         },
         status: 'activated',
-        _links: {
+        links: {
           self: {
             href: 'https://api.mollie.com/v2/methods/paypal',
             type: 'application/hal+json',
@@ -169,7 +176,7 @@ describe('Test listPaymentMethodsByPayment', () => {
           svg: 'https://www.mollie.com/external/icons/payment-methods/giftcard.svg',
         },
         status: 'activated',
-        _links: {
+        links: {
           self: {
             href: 'https://api.mollie.com/v2/methods/giftcard',
             type: 'application/hal+json',
@@ -188,7 +195,7 @@ describe('Test listPaymentMethodsByPayment', () => {
           svg: 'https://www.mollie.com/external/icons/payment-methods/paypal.svg',
         },
         status: 'activated',
-        _links: {
+        links: {
           self: {
             href: 'https://api.mollie.com/v2/methods/paypal',
             type: 'application/hal+json',
@@ -207,7 +214,7 @@ describe('Test listPaymentMethodsByPayment', () => {
           svg: 'https://www.mollie.com/external/icons/payment-methods/paypal.svg',
         },
         status: 'activated',
-        _links: {
+        links: {
           self: {
             href: 'https://api.mollie.com/v2/methods/paypal',
             type: 'application/hal+json',
@@ -582,7 +589,7 @@ describe('Test listPaymentMethodsByPayment', () => {
           svg: 'https://www.mollie.com/external/icons/payment-methods/creditcard.svg',
         },
         status: 'activated',
-        _links: {
+        links: {
           self: {
             href: 'https://api.mollie.com/v2/methods/creditcard',
             type: 'application/hal+json',
@@ -601,7 +608,7 @@ describe('Test listPaymentMethodsByPayment', () => {
           svg: 'https://www.mollie.com/external/icons/payment-methods/giftcard.svg',
         },
         status: 'activated',
-        _links: {
+        links: {
           self: {
             href: 'https://api.mollie.com/v2/methods/giftcard',
             type: 'application/hal+json',
@@ -765,7 +772,7 @@ describe('Test listPaymentMethodsByPayment', () => {
           svg: 'https://www.mollie.com/external/icons/payment-methods/creditcard.svg',
         },
         status: 'activated',
-        _links: {
+        links: {
           self: {
             href: 'https://api.mollie.com/v2/methods/creditcard',
             type: 'application/hal+json',
@@ -784,7 +791,7 @@ describe('Test listPaymentMethodsByPayment', () => {
           svg: 'https://www.mollie.com/external/icons/payment-methods/giftcard.svg',
         },
         status: 'activated',
-        _links: {
+        links: {
           self: {
             href: 'https://api.mollie.com/v2/methods/giftcard',
             type: 'application/hal+json',
@@ -988,9 +995,9 @@ describe('Test getCreatePaymentUpdateAction', () => {
       },
     };
 
-    const molliePayment: molliePayment = {
+    const molliePayment: MolliePayment = {
       amount: { currency: 'USD', value: '10.00' },
-    } as molliePayment;
+    } as MolliePayment;
 
     (getCreatePaymentUpdateAction as jest.Mock).mockImplementationOnce(() => {
       const paymentService = jest.requireActual(
@@ -1040,12 +1047,12 @@ describe('Test getCreatePaymentUpdateAction', () => {
       },
     };
 
-    const molliePayment: molliePayment = {
+    const molliePayment: MolliePayment = {
       resource: 'payment',
       id: 'tr_7UhSN1zuXS',
       amount: { currency: 'USD', value: '10.00' },
       createdAt: '2024-07-05T04:24:12+00:00',
-      _links: {
+      links: {
         checkout: {
           href: 'https://api.mollie.com/v2/payments/tr_7UhSN1zuXS',
           type: 'https://api.mollie.com/v2/payments/tr_7UhSN1zuXS',
@@ -1055,7 +1062,7 @@ describe('Test getCreatePaymentUpdateAction', () => {
           type: 'https://api.mollie.com/v2/payments/tr_7UhSN1zuXS',
         },
       },
-    } as molliePayment;
+    } as MolliePayment;
 
     (getCreatePaymentUpdateAction as jest.Mock).mockImplementationOnce(() => {
       const paymentService = jest.requireActual(
@@ -1088,7 +1095,7 @@ describe('Test getCreatePaymentUpdateAction', () => {
         }),
         sctm_response: JSON.stringify({
           molliePaymentId: molliePayment.id,
-          checkoutUrl: molliePayment._links.checkout?.href,
+          checkoutUrl: molliePayment.links.checkout?.href,
           transactionId: CTPayment.transactions[0].id,
         }),
       },
@@ -1145,12 +1152,12 @@ describe('Test getCreatePaymentUpdateAction', () => {
       },
     };
 
-    const molliePayment: molliePayment = {
+    const molliePayment: MolliePayment = {
       resource: 'payment',
       id: 'tr_7UhSN1zuXS',
       amount: { currency: 'USD', value: '10.00' },
       createdAt: '2024-07-05T04:24:12+00:00',
-      _links: {
+      links: {
         checkout: {
           href: 'https://api.mollie.com/v2/payments/tr_7UhSN1zuXS',
           type: 'https://api.mollie.com/v2/payments/tr_7UhSN1zuXS',
@@ -1160,7 +1167,7 @@ describe('Test getCreatePaymentUpdateAction', () => {
           type: 'https://api.mollie.com/v2/payments/tr_7UhSN1zuXS',
         },
       },
-    } as molliePayment;
+    } as MolliePayment;
 
     (getCreatePaymentUpdateAction as jest.Mock).mockImplementationOnce(() => {
       const paymentService = jest.requireActual(
@@ -1193,7 +1200,7 @@ describe('Test getCreatePaymentUpdateAction', () => {
         }),
         sctm_response: JSON.stringify({
           molliePaymentId: molliePayment.id,
-          checkoutUrl: molliePayment._links.checkout?.href,
+          checkoutUrl: molliePayment.links.checkout?.href,
           transactionId: CTPayment.transactions[0].id,
         }),
       },
@@ -1282,7 +1289,7 @@ describe('Test handleCreatePayment', () => {
   });
 
   it('should return status code and array of actions', async () => {
-    const molliePayment: molliePayment = {
+    const molliePayment: MolliePayment = {
       resource: 'payment',
       id: 'tr_7UhSN1zuXS',
       amount: {
@@ -1294,11 +1301,11 @@ describe('Test handleCreatePayment', () => {
       webhookUrl: 'https://webshop.example.org/payments/webhook/',
       metadata: '{"order_id":12345}',
       profileId: 'pfl_QkEhN94Ba',
-      status: PaymentStatus.open,
+      status: PaymentResponseStatus.Open,
       isCancelable: false,
       createdAt: '2024-03-20T09:13:37+00:00',
       expiresAt: '2024-03-20T09:28:37+00:00',
-      _links: {
+      links: {
         self: {
           href: '...',
           type: 'application/hal+json',
@@ -1312,7 +1319,7 @@ describe('Test handleCreatePayment', () => {
           type: 'text/html',
         },
       },
-    } as molliePayment;
+    } as MolliePayment;
 
     const customLineItem = {
       id: 'custom-line',
@@ -1442,9 +1449,49 @@ describe('Test handleCreatePayment', () => {
       },
     ];
 
+    expect(createPaymentWithCustomMethod).not.toHaveBeenCalled();
     expect(actual).toEqual({
       statusCode: 201,
       actions: ctActions,
+    });
+  });
+
+  describe('choice between Mollie client and direct API call', () => {
+    const createdPayment = {
+      id: 'tr_7UhSN1zuXS',
+      createdAt: '2024-03-20T09:13:37+00:00',
+      links: { checkout: { href: 'https://www.mollie.com/checkout/7UhSN1zuXS' } },
+    };
+
+    beforeEach(() => {
+      (getCartFromPayment as jest.Mock).mockReturnValue({ id: 'mocked-cart', customLineItems: [] } as unknown as Cart);
+      (getSingleMethodConfigObject as jest.Mock).mockReturnValueOnce({ value: {} });
+      (getPaymentExtensionUrl as jest.Mock).mockReturnValueOnce('https://example.com');
+    });
+
+    it('should create the payment through the Mollie client when the client lists the method', async () => {
+      (createMollieCreatePaymentParams as jest.Mock).mockReturnValueOnce({ method: 'blik' });
+      (createMolliePayment as jest.Mock).mockReturnValueOnce(createdPayment);
+
+      const actual = await handleCreatePayment(CTPayment);
+
+      expect(createMolliePayment).toHaveBeenCalledWith({ method: 'blik' });
+      expect(createPaymentWithCustomMethod).not.toHaveBeenCalled();
+      expect(actual.statusCode).toBe(201);
+    });
+
+    it('should create the payment with a direct API call when the client does not list the method', async () => {
+      (createMollieCreatePaymentParams as jest.Mock).mockReturnValueOnce({ method: 'newmethod' });
+      (createPaymentWithCustomMethod as jest.Mock).mockReturnValueOnce(createdPayment);
+
+      const actual = await handleCreatePayment(CTPayment);
+
+      expect(createPaymentWithCustomMethod).toHaveBeenCalledWith({ method: 'newmethod' });
+      expect(createMolliePayment).not.toHaveBeenCalled();
+      expect(actual.statusCode).toBe(201);
+      expect(actual.actions?.[0]).toMatchObject({
+        fields: { sctm_response: expect.stringContaining(createdPayment.links.checkout.href) },
+      });
     });
   });
 });
@@ -1940,7 +1987,7 @@ describe('Test handlePaymentCancelRefund', () => {
   });
 
   it('should throw error if the Mollie Refund status is not queued nor pending', async () => {
-    const mollieRefund: Refund = {
+    const mollieRefund: MollieRefund = {
       resource: 'refund',
       id: CTPayment.transactions[1].interactionId,
       description: 'Order',
@@ -1952,7 +1999,7 @@ describe('Test handlePaymentCancelRefund', () => {
       metadata: '{"bookkeeping_id":12345}',
       paymentId: 'tr_7UhSN1zuXS',
       createdAt: '2023-03-14T17:09:02.0Z',
-      _links: {
+      links: {
         self: {
           href: '...',
           type: 'application/hal+json',
@@ -1966,7 +2013,7 @@ describe('Test handlePaymentCancelRefund', () => {
           type: 'text/html',
         },
       },
-    } as Refund;
+    } as MollieRefund;
 
     (getPaymentRefund as jest.Mock).mockReturnValueOnce(mollieRefund);
 
@@ -1982,7 +2029,7 @@ describe('Test handlePaymentCancelRefund', () => {
   });
 
   it('should return status code and array of actions (interactionId is not defined in the Initial CancelAuthorization transaction)', async () => {
-    const mollieRefund: Refund = {
+    const mollieRefund: MollieRefund = {
       resource: 'refund',
       id: CTPayment.transactions[1].interactionId,
       description: 'Order',
@@ -1994,7 +2041,7 @@ describe('Test handlePaymentCancelRefund', () => {
       metadata: '{"bookkeeping_id":12345}',
       paymentId: 'tr_7UhSN1zuXS',
       createdAt: '2023-03-14T17:09:02.0Z',
-      _links: {
+      links: {
         self: {
           href: '...',
           type: 'application/hal+json',
@@ -2008,7 +2055,7 @@ describe('Test handlePaymentCancelRefund', () => {
           type: 'text/html',
         },
       },
-    } as Refund;
+    } as MollieRefund;
 
     (getPaymentRefund as jest.Mock).mockReturnValueOnce(mollieRefund);
 
@@ -2127,7 +2174,7 @@ describe('Test handlePaymentCancelRefund', () => {
       },
     };
 
-    const mollieRefund: Refund = {
+    const mollieRefund: MollieRefund = {
       resource: 'refund',
       id: CTPaymentMocked.transactions[3].interactionId,
       description: 'Order',
@@ -2139,7 +2186,7 @@ describe('Test handlePaymentCancelRefund', () => {
       metadata: '{"bookkeeping_id":12345}',
       paymentId: 'tr_7UhSN1zuXS',
       createdAt: '2023-03-14T17:09:02.0Z',
-      _links: {
+      links: {
         self: {
           href: '...',
           type: 'application/hal+json',
@@ -2153,7 +2200,7 @@ describe('Test handlePaymentCancelRefund', () => {
           type: 'text/html',
         },
       },
-    } as Refund;
+    } as MollieRefund;
 
     (getPaymentRefund as jest.Mock).mockReturnValueOnce(mollieRefund);
 
@@ -2272,7 +2319,7 @@ describe('Test handlePaymentCancelRefund', () => {
       },
     };
 
-    const mollieRefund: Refund = {
+    const mollieRefund: MollieRefund = {
       resource: 'refund',
       id: CTPaymentMocked.transactions[3].interactionId,
       description: 'Order',
@@ -2284,7 +2331,7 @@ describe('Test handlePaymentCancelRefund', () => {
       metadata: '{"bookkeeping_id":12345}',
       paymentId: 'tr_7UhSN1zuXS',
       createdAt: '2023-03-14T17:09:02.0Z',
-      _links: {
+      links: {
         self: {
           href: '...',
           type: 'application/hal+json',
@@ -2298,7 +2345,7 @@ describe('Test handlePaymentCancelRefund', () => {
           type: 'text/html',
         },
       },
-    } as Refund;
+    } as MollieRefund;
 
     (getPaymentRefund as jest.Mock).mockReturnValueOnce(mollieRefund);
 
@@ -2557,6 +2604,42 @@ describe('Test handlePaymentWebhook', () => {
     ]);
   });
 
+  it('should sync the refunds listed for the Mollie payment', async () => {
+    const fakePaymentId = 'tr_XXXX';
+    (getPaymentById as jest.Mock).mockReturnValue({
+      id: fakePaymentId,
+      status: 'paid',
+      amount: { currency: 'EUR', value: '10.00' },
+    });
+    (listPaymentRefunds as jest.Mock).mockReturnValueOnce([
+      { id: 're_XXXX', status: RefundResponseStatus.Refunded, amount: { currency: 'EUR', value: '5.00' } },
+    ]);
+    const ctPayment = {
+      transactions: [
+        { id: 'charge', type: 'Charge', interactionId: fakePaymentId, state: 'Success' },
+        { id: 'refund', type: 'Refund', interactionId: 're_XXXX', state: 'Pending' },
+      ],
+    };
+    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue(ctPayment);
+    (shouldRefundStatusUpdate as jest.Mock).mockReturnValueOnce(true);
+    (changeTransactionState as jest.Mock).mockReturnValueOnce({
+      action: 'changeTransactionState',
+      state: 'Success',
+      transactionId: 'refund',
+    });
+
+    await handlePaymentWebhook(fakePaymentId);
+
+    expect(listPaymentRefunds).toHaveBeenCalledWith(fakePaymentId);
+    expect(updatePayment as jest.Mock).toBeCalledWith(ctPayment, [
+      {
+        action: 'changeTransactionState',
+        transactionId: 'refund',
+        state: 'Success',
+      },
+    ]);
+  });
+
   it('should handle with update action', async () => {
     const fakePaymentId = 'tr_XXXX';
     (getPaymentById as jest.Mock).mockReturnValue({
@@ -2672,7 +2755,7 @@ describe('Test handleCancelPayment', () => {
   });
 
   it('should throw an error if the Mollie Payment is not cancelable', async () => {
-    const molliePayment: molliePayment = {
+    const molliePayment: MolliePayment = {
       resource: 'payment',
       id: 'tr_7UhSN1zuXS',
       mode: 'live',
@@ -2690,13 +2773,13 @@ describe('Test handleCancelPayment', () => {
       isCancelable: false,
       createdAt: '2024-03-20T09:13:37+00:00',
       expiresAt: '2024-03-20T09:28:37+00:00',
-      _links: {
+      links: {
         checkout: {
           href: 'https://www.mollie.com/checkout/select-method/7UhSN1zuXS',
           type: 'text/html',
         },
       },
-    } as molliePayment;
+    } as MolliePayment;
 
     (getPaymentById as jest.Mock).mockReturnValueOnce(molliePayment);
 
@@ -2721,7 +2804,7 @@ describe('Test handleCancelPayment', () => {
 
     jest.spyOn(cartService, 'removeCartMollieCustomLineItem');
 
-    const molliePayment: molliePayment = {
+    const molliePayment: MolliePayment = {
       resource: 'payment',
       id: 'tr_7UhSN1zuXS',
       mode: 'live',
@@ -2739,13 +2822,13 @@ describe('Test handleCancelPayment', () => {
       isCancelable: true,
       createdAt: '2024-03-20T09:13:37+00:00',
       expiresAt: '2024-03-20T09:28:37+00:00',
-      _links: {
+      links: {
         checkout: {
           href: 'https://www.mollie.com/checkout/select-method/7UhSN1zuXS',
           type: 'text/html',
         },
       },
-    } as molliePayment;
+    } as MolliePayment;
 
     (getPaymentById as jest.Mock).mockReturnValueOnce(molliePayment);
 
@@ -2771,7 +2854,7 @@ describe('Test handleCancelPayment', () => {
 
     jest.spyOn(cartService, 'removeCartMollieCustomLineItem');
 
-    const molliePayment: molliePayment = {
+    const molliePayment: MolliePayment = {
       resource: 'payment',
       id: 'tr_7UhSN1zuXS',
       mode: 'live',
@@ -2789,13 +2872,13 @@ describe('Test handleCancelPayment', () => {
       method: 'klarna',
       createdAt: '2024-03-20T09:13:37+00:00',
       expiresAt: '2024-03-20T09:28:37+00:00',
-      _links: {
+      links: {
         checkout: {
           href: 'https://www.mollie.com/checkout/select-method/7UhSN1zuXS',
           type: 'text/html',
         },
       },
-    } as molliePayment;
+    } as MolliePayment;
 
     (getPaymentById as jest.Mock).mockReturnValueOnce(molliePayment);
 
@@ -2905,8 +2988,12 @@ describe('Test handleGetApplePaySession', () => {
           },
         },
       ];
-      const mollieRefunds: Refund[] = [
-        { id: 'refund1', status: RefundStatus.pending, amount: { currency: 'EUR', value: '10.00' } } as Refund,
+      const mollieRefunds: MollieRefundListItem[] = [
+        {
+          id: 'refund1',
+          status: RefundResponseStatus.Pending,
+          amount: { currency: 'EUR', value: '10.00' },
+        } as MollieRefundListItem,
       ];
 
       mockShouldRefundStatusUpdate.mockReturnValue(true);
@@ -2934,8 +3021,12 @@ describe('Test handleGetApplePaySession', () => {
           },
         },
       ];
-      const mollieRefunds: Refund[] = [
-        { id: 'refund1', status: RefundStatus.pending, amount: { currency: 'EUR', value: '10.00' } } as Refund,
+      const mollieRefunds: MollieRefundListItem[] = [
+        {
+          id: 'refund1',
+          status: RefundResponseStatus.Pending,
+          amount: { currency: 'EUR', value: '10.00' },
+        } as MollieRefundListItem,
       ];
 
       mockShouldRefundStatusUpdate.mockReturnValue(false);
@@ -2949,8 +3040,12 @@ describe('Test handleGetApplePaySession', () => {
 
     it('should add a new transaction if no matching transaction is found', () => {
       const ctTransactions: CTTransaction[] = [];
-      const mollieRefunds: Refund[] = [
-        { id: 'refund1', status: RefundStatus.pending, amount: { currency: 'EUR', value: '10.00' } } as Refund,
+      const mollieRefunds: MollieRefundListItem[] = [
+        {
+          id: 'refund1',
+          status: RefundResponseStatus.Pending,
+          amount: { currency: 'EUR', value: '10.00' },
+        } as MollieRefundListItem,
       ];
 
       mockMakeCTMoney.mockReturnValue({ currencyCode: 'EUR', centAmount: 1000 });
@@ -2998,9 +3093,17 @@ describe('Test handleGetApplePaySession', () => {
           },
         },
       ];
-      const mollieRefunds: Refund[] = [
-        { id: 'refund1', status: RefundStatus.pending, amount: { currency: 'EUR', value: '10.00' } } as Refund,
-        { id: 'refund3', status: RefundStatus.refunded, amount: { currency: 'EUR', value: '20.00' } } as Refund,
+      const mollieRefunds: MollieRefundListItem[] = [
+        {
+          id: 'refund1',
+          status: RefundResponseStatus.Pending,
+          amount: { currency: 'EUR', value: '10.00' },
+        } as MollieRefundListItem,
+        {
+          id: 'refund3',
+          status: RefundResponseStatus.Refunded,
+          amount: { currency: 'EUR', value: '20.00' },
+        } as MollieRefundListItem,
       ];
 
       mockShouldRefundStatusUpdate.mockImplementation(
@@ -3094,7 +3197,7 @@ describe('Test handleGetApplePaySession', () => {
         },
       };
 
-      const molliePayment: molliePayment = {
+      const molliePayment: MolliePayment = {
         resource: 'payment',
         id: 'tr_7UhSN1zuXS',
         mode: 'live',
@@ -3113,13 +3216,13 @@ describe('Test handleGetApplePaySession', () => {
         isCancelable: true,
         createdAt: '2024-03-20T09:13:37+00:00',
         expiresAt: '2024-03-20T09:28:37+00:00',
-        _links: {
+        links: {
           checkout: {
             href: 'https://www.mollie.com/checkout/select-method/7UhSN1zuXS',
             type: 'text/html',
           },
         },
-      } as molliePayment;
+      } as MolliePayment;
 
       const createCaptureParams: CreateCaptureParameters = {
         paymentId: molliePayment.id,
@@ -3149,7 +3252,7 @@ describe('Test handleGetApplePaySession', () => {
         createdAt: '2025-02-17T04:50:18+00:00',
         description: 'Test capture api',
         paymentId: 'tr_hveLpm4TrJ',
-        _links: {
+        links: {
           self: {
             href: 'https://api.mollie.com/v2/payments/tr_hveLpm4TrJ/captures/cpt_EfcGLXjfSJLFcKJPwhg4J',
             type: 'application/hal+json',
@@ -3270,7 +3373,7 @@ describe('Test handleGetApplePaySession', () => {
         },
       };
 
-      const molliePayment: molliePayment = {
+      const molliePayment: MolliePayment = {
         resource: 'payment',
         id: 'tr_7UhSN1zuXS',
         mode: 'live',
@@ -3289,13 +3392,13 @@ describe('Test handleGetApplePaySession', () => {
         isCancelable: true,
         createdAt: '2024-03-20T09:13:37+00:00',
         expiresAt: '2024-03-20T09:28:37+00:00',
-        _links: {
+        links: {
           checkout: {
             href: 'https://www.mollie.com/checkout/select-method/7UhSN1zuXS',
             type: 'text/html',
           },
         },
-      } as molliePayment;
+      } as MolliePayment;
 
       (getPaymentById as jest.Mock).mockReturnValueOnce(molliePayment);
 
@@ -3368,7 +3471,7 @@ describe('Test handleGetApplePaySession', () => {
         },
       };
 
-      const molliePayment: molliePayment = {
+      const molliePayment: MolliePayment = {
         resource: 'payment',
         id: 'tr_7UhSN2zuXS',
         mode: 'live',
@@ -3387,13 +3490,13 @@ describe('Test handleGetApplePaySession', () => {
         isCancelable: true,
         createdAt: '2024-03-20T09:13:37+00:00',
         expiresAt: '2024-03-20T09:28:37+00:00',
-        _links: {
+        links: {
           checkout: {
             href: 'https://www.mollie.com/checkout/select-method/7UhSN1zuXS',
             type: 'text/html',
           },
         },
-      } as molliePayment;
+      } as MolliePayment;
 
       (getPaymentById as jest.Mock).mockReturnValueOnce(molliePayment);
 
@@ -3456,7 +3559,7 @@ describe('Test handleGetApplePaySession', () => {
         },
       };
 
-      const molliePayment: molliePayment = {
+      const molliePayment: MolliePayment = {
         resource: 'payment',
         id: 'tr_7UhSN2zuXS',
         mode: 'live',
@@ -3475,13 +3578,13 @@ describe('Test handleGetApplePaySession', () => {
         isCancelable: true,
         createdAt: '2024-03-20T09:13:37+00:00',
         expiresAt: '2024-03-20T09:28:37+00:00',
-        _links: {
+        links: {
           checkout: {
             href: 'https://www.mollie.com/checkout/select-method/7UhSN1zuXS',
             type: 'text/html',
           },
         },
-      } as molliePayment;
+      } as MolliePayment;
 
       (getPaymentById as jest.Mock).mockReturnValueOnce(molliePayment);
 
@@ -3544,7 +3647,7 @@ describe('Test handleGetApplePaySession', () => {
         },
       };
 
-      const molliePayment: molliePayment = {
+      const molliePayment: MolliePayment = {
         resource: 'payment',
         id: 'tr_7UhSN2zuXS',
         mode: 'live',
@@ -3563,13 +3666,13 @@ describe('Test handleGetApplePaySession', () => {
         isCancelable: true,
         createdAt: '2024-03-20T09:13:37+00:00',
         expiresAt: '2024-03-20T09:28:37+00:00',
-        _links: {
+        links: {
           checkout: {
             href: 'https://www.mollie.com/checkout/select-method/7UhSN1zuXS',
             type: 'text/html',
           },
         },
-      } as molliePayment;
+      } as MolliePayment;
 
       (getPaymentById as jest.Mock).mockReturnValueOnce(molliePayment);
 

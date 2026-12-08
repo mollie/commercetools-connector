@@ -1,5 +1,5 @@
 import { CentPrecisionMoney } from '@commercetools/platform-sdk';
-import { PaymentStatus, RefundStatus } from '@mollie/api-client';
+import { PaymentResponseStatus, RefundResponseStatus } from 'mollie-api-typescript/models';
 import { CTMoney, CTTransactionState } from '../../src/types/commercetools.types';
 import {
   makeMollieAmount,
@@ -144,59 +144,59 @@ describe('Test mollie.utils.ts', () => {
 
   describe('shouldPaymentStatusUpdate', () => {
     it('should return true if molliePaymentStatus is paid and ctTransactionState is not Success', () => {
-      expect(shouldPaymentStatusUpdate(PaymentStatus.paid, CTTransactionState.Initial)).toBe(true);
+      expect(shouldPaymentStatusUpdate(PaymentResponseStatus.Paid, CTTransactionState.Initial)).toBe(true);
     });
 
     it('should return false if molliePaymentStatus is paid and ctTransactionState is Success', () => {
-      expect(shouldPaymentStatusUpdate(PaymentStatus.paid, CTTransactionState.Success)).toBe(false);
+      expect(shouldPaymentStatusUpdate(PaymentResponseStatus.Paid, CTTransactionState.Success)).toBe(false);
     });
 
     it('should return true if molliePaymentStatus is canceled and ctTransactionState is not Failure', () => {
-      expect(shouldPaymentStatusUpdate(PaymentStatus.canceled, CTTransactionState.Initial)).toBe(true);
+      expect(shouldPaymentStatusUpdate(PaymentResponseStatus.Canceled, CTTransactionState.Initial)).toBe(true);
     });
 
     it('should return false if molliePaymentStatus is canceled and ctTransactionState is Failure', () => {
-      expect(shouldPaymentStatusUpdate(PaymentStatus.canceled, CTTransactionState.Failure)).toBe(false);
+      expect(shouldPaymentStatusUpdate(PaymentResponseStatus.Canceled, CTTransactionState.Failure)).toBe(false);
     });
 
     it('should return false for unsupported molliePaymentStatus', () => {
-      expect(shouldPaymentStatusUpdate('unknown' as PaymentStatus, CTTransactionState.Initial)).toBe(false);
+      expect(shouldPaymentStatusUpdate('unknown' as PaymentResponseStatus, CTTransactionState.Initial)).toBe(false);
     });
   });
 
   describe('shouldRefundStatusUpdate', () => {
     test('returns true when mollieRefundStatus is queued, pending, or processing and ctTransactionStatus is not Pending', () => {
-      expect(shouldRefundStatusUpdate(RefundStatus.queued, CTTransactionState.Success)).toBe(true);
-      expect(shouldRefundStatusUpdate(RefundStatus.pending, CTTransactionState.Failure)).toBe(true);
-      expect(shouldRefundStatusUpdate(RefundStatus.processing, CTTransactionState.Success)).toBe(true);
+      expect(shouldRefundStatusUpdate(RefundResponseStatus.Queued, CTTransactionState.Success)).toBe(true);
+      expect(shouldRefundStatusUpdate(RefundResponseStatus.Pending, CTTransactionState.Failure)).toBe(true);
+      expect(shouldRefundStatusUpdate(RefundResponseStatus.Processing, CTTransactionState.Success)).toBe(true);
     });
 
     test('returns false when mollieRefundStatus is queued, pending, or processing and ctTransactionStatus is Pending', () => {
-      expect(shouldRefundStatusUpdate(RefundStatus.queued, CTTransactionState.Pending)).toBe(false);
-      expect(shouldRefundStatusUpdate(RefundStatus.pending, CTTransactionState.Pending)).toBe(false);
-      expect(shouldRefundStatusUpdate(RefundStatus.processing, CTTransactionState.Pending)).toBe(false);
+      expect(shouldRefundStatusUpdate(RefundResponseStatus.Queued, CTTransactionState.Pending)).toBe(false);
+      expect(shouldRefundStatusUpdate(RefundResponseStatus.Pending, CTTransactionState.Pending)).toBe(false);
+      expect(shouldRefundStatusUpdate(RefundResponseStatus.Processing, CTTransactionState.Pending)).toBe(false);
     });
 
     test('returns true when mollieRefundStatus is refunded and ctTransactionStatus is not Success', () => {
-      expect(shouldRefundStatusUpdate(RefundStatus.refunded, CTTransactionState.Pending)).toBe(true);
-      expect(shouldRefundStatusUpdate(RefundStatus.refunded, CTTransactionState.Failure)).toBe(true);
+      expect(shouldRefundStatusUpdate(RefundResponseStatus.Refunded, CTTransactionState.Pending)).toBe(true);
+      expect(shouldRefundStatusUpdate(RefundResponseStatus.Refunded, CTTransactionState.Failure)).toBe(true);
     });
 
     test('returns false when mollieRefundStatus is refunded and ctTransactionStatus is Success', () => {
-      expect(shouldRefundStatusUpdate(RefundStatus.refunded, CTTransactionState.Success)).toBe(false);
+      expect(shouldRefundStatusUpdate(RefundResponseStatus.Refunded, CTTransactionState.Success)).toBe(false);
     });
 
     test('returns true when mollieRefundStatus is failed and ctTransactionStatus is not Failure', () => {
-      expect(shouldRefundStatusUpdate(RefundStatus.failed, CTTransactionState.Pending)).toBe(true);
-      expect(shouldRefundStatusUpdate(RefundStatus.failed, CTTransactionState.Success)).toBe(true);
+      expect(shouldRefundStatusUpdate(RefundResponseStatus.Failed, CTTransactionState.Pending)).toBe(true);
+      expect(shouldRefundStatusUpdate(RefundResponseStatus.Failed, CTTransactionState.Success)).toBe(true);
     });
 
     test('returns false when mollieRefundStatus is failed and ctTransactionStatus is Failure', () => {
-      expect(shouldRefundStatusUpdate(RefundStatus.failed, CTTransactionState.Failure)).toBe(false);
+      expect(shouldRefundStatusUpdate(RefundResponseStatus.Failed, CTTransactionState.Failure)).toBe(false);
     });
 
     test('returns false for unknown mollieRefundStatus', () => {
-      expect(shouldRefundStatusUpdate('unknown' as RefundStatus, CTTransactionState.Pending)).toBe(false);
+      expect(shouldRefundStatusUpdate('unknown' as RefundResponseStatus, CTTransactionState.Pending)).toBe(false);
     });
   });
 

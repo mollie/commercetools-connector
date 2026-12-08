@@ -7,10 +7,15 @@ import {
 import { logger } from './logger.utils';
 import { toErrorLog } from './error.utils';
 import { calculateDueDate, makeMollieAmount } from './mollie.utils';
-import { CustomPaymentMethod, ParsedMethodsRequestType } from '../types/mollie.types';
+import {
+  CustomPaymentMethod,
+  MethodsListParams,
+  ParsedMethodsRequestType,
+  PaymentCreateParams,
+} from '../types/mollie.types';
 import { Cart, CartUpdateAction, Payment, TaxCategoryResourceIdentifier } from '@commercetools/platform-sdk';
 import CustomError from '../errors/custom.error';
-import { MethodsListParams, PaymentCreateParams, PaymentMethod } from '@mollie/api-client';
+import { MethodEnum } from 'mollie-api-typescript/models';
 import { convertCentToEUR, parseStringToJsonObject, removeEmptyProperties } from './app.utils';
 import { addCustomLineItem, removeCustomLineItem } from '../commercetools/action.commercetools';
 
@@ -102,7 +107,7 @@ const createWebhookUrl = (extensionUrl: string): string => {
 };
 
 const buildBillingAddress = (method: string, paymentRequest: any): Record<string, any> => {
-  const needsEmailInBillingAddress = method === CustomPaymentMethod.blik || method === PaymentMethod.przelewy24;
+  const needsEmailInBillingAddress = method === CustomPaymentMethod.blik || method === MethodEnum.Przelewy24;
   const hasEmailInRequest = paymentRequest.billingEmail && !paymentRequest.billingAddress?.email;
 
   if (needsEmailInBillingAddress && hasEmailInRequest) {
@@ -116,30 +121,30 @@ const buildBillingAddress = (method: string, paymentRequest: any): Record<string
 };
 
 const getSpecificPaymentParams = (
-  method: PaymentMethod | CustomPaymentMethod,
+  method: MethodEnum | CustomPaymentMethod,
   paymentRequest: any,
   banktransferDueDate: string,
 ) => {
   switch (method) {
-    case PaymentMethod.applepay:
+    case MethodEnum.Applepay:
       return paymentRequest.applePayPaymentToken
         ? { applePayPaymentToken: JSON.stringify(paymentRequest.applePayPaymentToken) }
         : {};
-    case PaymentMethod.banktransfer:
+    case MethodEnum.Banktransfer:
       return {
         dueDate: calculateDueDate(banktransferDueDate),
       };
-    case PaymentMethod.paypal:
+    case MethodEnum.Paypal:
       return {
         sessionId: paymentRequest.sessionId ?? '',
         digitalGoods: paymentRequest.digitalGoods ?? '',
       };
-    case PaymentMethod.giftcard:
+    case MethodEnum.Giftcard:
       return {
         voucherNumber: paymentRequest.voucherNumber ?? '',
         voucherPin: paymentRequest.voucherPin ?? '',
       };
-    case PaymentMethod.creditcard:
+    case MethodEnum.Creditcard:
       return { cardToken: paymentRequest.cardToken ?? '' };
     default:
       return {};
@@ -211,7 +216,7 @@ export const createMollieCreatePaymentParams = (
     billingAddress: method ? buildBillingAddress(method, paymentRequest) : {},
     shippingAddress: paymentRequest.shippingAddress ?? {},
     locale: paymentRequest.locale ?? null,
-    method: method as PaymentMethod,
+    method: method as MethodEnum,
     issuer: issuer ?? '',
     restrictPaymentMethodsToCountry: paymentRequest.restrictPaymentMethodsToCountry ?? null,
     metadata: paymentRequest.metadata ?? null,
@@ -219,7 +224,7 @@ export const createMollieCreatePaymentParams = (
     include: paymentRequest.include ?? '',
     captureMode: paymentRequest.captureMode ?? '',
     lines: mollieLines,
-    ...getSpecificPaymentParams(method as PaymentMethod, paymentRequest, banktransferDueDate ?? ''),
+    ...getSpecificPaymentParams(method as MethodEnum, paymentRequest, banktransferDueDate ?? ''),
   };
 
   return removeEmptyProperties(createPaymentParams) as PaymentCreateParams;
