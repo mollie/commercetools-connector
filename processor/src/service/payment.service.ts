@@ -1,12 +1,29 @@
 import { ControllerResponseType } from '../types/controller.types';
 import { CancelStatusText, ConnectorActions, CustomFields, PAY_LATER_ENUMS } from '../utils/constant.utils';
-import { Capture, Method, Payment as MPayment, PaymentMethod, PaymentStatus, Refund } from '@mollie/api-client';
+import {
+  Capture,
+  Method,
+  Payment as MPayment,
+  PaymentMethod,
+  PaymentRefundCancelParams,
+  PaymentRefundCreateParams,
+  PaymentRefundGetParams,
+  PaymentStatus,
+  Refund,
+} from '@mollie/api-client';
 import {
   createCartUpdateActions,
   createMollieCreatePaymentParams,
   mapCommercetoolsPaymentCustomFieldsToMollieListParams,
 } from '../utils/map.utils';
-import { CentPrecisionMoney, CustomObject, Extension, Payment, UpdateAction } from '@commercetools/platform-sdk';
+import {
+  CentPrecisionMoney,
+  CustomObject,
+  Payment,
+  PaymentUpdateAction,
+  Transaction,
+  UpdateAction,
+} from '@commercetools/platform-sdk';
 import CustomError from '../errors/custom.error';
 import {
   cancelPayment,
@@ -39,11 +56,7 @@ import {
   shouldRefundStatusUpdate,
 } from '../utils/mollie.utils';
 import { getPaymentByMolliePaymentId, updatePayment } from '../commercetools/payment.commercetools';
-import {
-  PaymentUpdateAction,
-  Transaction,
-} from '@commercetools/platform-sdk/dist/declarations/src/generated/models/payment';
-import { v4 as uuid } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import {
   addInterfaceInteraction,
   changeTransactionInteractionId,
@@ -54,10 +67,14 @@ import {
   setTransactionCustomType,
 } from '../commercetools/action.commercetools';
 import { getTransactionCustomTypeKey, readConfiguration } from '../utils/config.utils';
-import { getPaymentExtension } from '../commercetools/extensions.commercetools';
-import { HttpDestination } from '@commercetools/platform-sdk/dist/declarations/src/generated/models/extension';
+import { getPaymentExtensionUrl } from '../commercetools/extensions.commercetools';
 import { cancelPaymentRefund, createPaymentRefund, getPaymentRefund } from '../mollie/refund.mollie';
-import { ApplePaySessionRequest, CustomPayment, SupportedPaymentMethods } from '../types/mollie.types';
+import {
+  ApplePaySessionRequest,
+  CreateCaptureParameters,
+  CustomPayment,
+  SupportedPaymentMethods,
+} from '../types/mollie.types';
 import {
   calculateTotalSurchargeAmount,
   convertCentToEUR,
@@ -68,10 +85,8 @@ import {
 import { getMethodConfigObjects, getSingleMethodConfigObject } from '../commercetools/customObjects.commercetools';
 import { getCartFromPayment, updateCart } from '../commercetools/cart.commercetools';
 import { removeCartMollieCustomLineItem } from './cart.service';
-import { CancelParameters, CreateParameters } from '@mollie/api-client/dist/types/binders/payments/refunds/parameters';
-import ApplePaySession from '@mollie/api-client/dist/types/data/applePaySession/ApplePaySession';
-import { CreateParameters as CreateCaptureParameters } from '@mollie/api-client/dist/types/binders/payments/captures/parameters';
 import { logger } from '../utils/logger.utils';
+import { toErrorLog } from '../utils/error.utils';
 
 /**
  * Validates and sorts the payment methods.
@@ -287,7 +302,7 @@ export const handleListPaymentMethodsByPayment = async (ctPayment: Payment): Pro
       `SCTM - listPaymentMethodsByPayment - Failed to list payment methods with CommerceTools Payment ID: ${ctPayment.id}`,
       {
         commerceToolsPaymentId: ctPayment.id,
-        error: error,
+        error: toErrorLog(error),
       },
     );
     if (error instanceof CustomError) {
@@ -346,7 +361,9 @@ export const handlePaymentWebhook = async (paymentId: string): Promise<boolean> 
     return true;
   }
 
-  logger.info(`handlePaymentWebhook - actions:${JSON.stringify(action)}`);
+  logger.info(
+    `handlePaymentWebhook - CommerceTools Payment ID: ${ctPayment.id} - actions: ${action.map((updateAction) => updateAction.action).join(', ')}`,
+  );
 
   await updatePayment(ctPayment, action as PaymentUpdateAction[]);
 
@@ -476,7 +493,7 @@ export const getPaymentStatusUpdateAction = (
  * @param ctPayment
  */
 export const handleCreatePayment = async (ctPayment: Payment): Promise<ControllerResponseType> => {
-  const extensionUrl = (((await getPaymentExtension()) as Extension)?.destination as HttpDestination).url;
+  const extensionUrl = await getPaymentExtensionUrl();
 
   const cart = await getCartFromPayment(ctPayment.id);
 
@@ -579,7 +596,7 @@ export const getCreatePaymentUpdateAction = async (
       sctm_action_type: ConnectorActions.CreatePayment,
       sctm_request: JSON.stringify(interfaceInteractionRequest),
       sctm_response: JSON.stringify(interfaceInteractionResponse),
-      sctm_id: uuid(),
+      sctm_id: randomUUID(),
       sctm_created_at: molliePayment.createdAt,
     };
 
@@ -604,7 +621,6 @@ export const getCreatePaymentUpdateAction = async (
     }
 
     return Promise.resolve(actions);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } catch (error: any) {
     return Promise.reject(error);
   }
@@ -652,7 +668,7 @@ export const handleCreateRefund = async (ctPayment: Payment): Promise<Controller
     throw new CustomError(400, 'SCTM - handleCreateRefund - Cannot find valid success charge transaction');
   }
 
-  const paymentCreateRefundParams: CreateParameters = {
+  const paymentCreateRefundParams: PaymentRefundCreateParams = {
     paymentId: successChargeTransaction?.interactionId as string,
     amount: makeMollieAmount(initialRefundTransaction?.amount as CentPrecisionMoney),
   };
@@ -735,7 +751,7 @@ export const handlePaymentCancelRefund = async (ctPayment: Payment): Promise<Con
    * end deprecated
    */
 
-  const paymentGetRefundParams: CancelParameters = {
+  const paymentGetRefundParams: PaymentRefundGetParams = {
     paymentId: successChargeTransaction?.interactionId as string,
   };
 
@@ -754,7 +770,7 @@ export const handlePaymentCancelRefund = async (ctPayment: Payment): Promise<Con
     );
   }
 
-  const paymentCancelRefundParams: CancelParameters = {
+  const paymentCancelRefundParams: PaymentRefundCancelParams = {
     paymentId: successChargeTransaction?.interactionId as string,
   };
 
@@ -903,7 +919,7 @@ export const handleGetApplePaySession = async (ctPayment: Payment): Promise<Cont
     ctPayment.id,
   );
 
-  const session: ApplePaySession = await getApplePaySession(requestOptions);
+  const session = await getApplePaySession(requestOptions);
 
   const ctActions: UpdateAction[] = [
     setCustomFields(CustomFields.applePay.session.response, JSON.stringify(session)),
