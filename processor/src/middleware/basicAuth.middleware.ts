@@ -15,7 +15,7 @@ export const basicAuthMiddleware = (req: Request, res: Response, next: NextFunct
   const [username, password] = credentials.split(':');
 
   if (username !== clientId || password !== clientSecret) {
-    return res.status(403).json({ error: 'Invalid credentials' });
+    return res.status(401).json({ error: 'Invalid credentials' });
   }
 
   next();

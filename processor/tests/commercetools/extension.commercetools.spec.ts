@@ -4,6 +4,7 @@ import {
   createPaymentExtension,
   deletePaymentExtension,
   getPaymentExtension,
+  getPaymentExtensionUrl,
   PAYMENT_EXTENSION_KEY,
 } from '../../src/commercetools/extensions.commercetools';
 import { Extension } from '@commercetools/platform-sdk';
@@ -105,6 +106,18 @@ describe('Test extension.commercetools', () => {
       },
     });
     expect(extension).toEqual(mockExtension);
+  });
+
+  it('getPaymentExtensionUrl should return the HTTP destination URL', async () => {
+    setupMocks([mockExtension]);
+
+    await expect(getPaymentExtensionUrl()).resolves.toBe(mockUrl);
+  });
+
+  it('getPaymentExtensionUrl should throw if no extension found', async () => {
+    setupMocks([]);
+
+    await expect(getPaymentExtensionUrl()).rejects.toThrow('Payment extension destination URL not found');
   });
 
   it('deletePaymentExtension should delete the extension if passed', async () => {

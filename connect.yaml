@@ -59,8 +59,8 @@ deployAs:
           description: Commercetools Composable Commerce client scope
           required: true
         - key: CTP_SESSION_AUDIENCE
-          description: Commercetools Composable Commerce client session audience. The value should only contain the origin URL (protocol, hostname, port).
-          required: true
+          description: Deprecated, no longer used. The session audience is derived from the payment API extension.
+          required: false
         - key: CTP_SESSION_ISSUER
           description: Commercetools Composable Commerce client session issuer. The cloud identifier that maps to the MC API URL of the related cloud region or the MC API URL.
           required: true
