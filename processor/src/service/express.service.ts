@@ -98,6 +98,10 @@ export const handleCreateExpressSession = async (ctPayment: Payment): Promise<Co
     throw new CustomError(400, `${EXPRESS_LOG_PREFIX} - Cart and payment currencies differ`);
   }
 
+  if (cart.shippingMode === 'Multiple') {
+    throw new CustomError(400, `${EXPRESS_LOG_PREFIX} - Express requires a cart with shipping mode Single`);
+  }
+
   const sessionRef = randomUUID();
   const callbackToken = shipping === 'dynamic' ? randomBytes(32).toString('hex') : undefined;
 

@@ -222,6 +222,17 @@ describe('Test express.service.ts', () => {
       expect(result.statusCode).toBe(201);
     });
 
+    it('should reject a cart with shipping mode Multiple', async () => {
+      setup();
+      (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve({ ...cart, shippingMode: 'Multiple' }));
+      const request = { description: 'Order 1', redirectUrl: 'https://shop.test/return', lines: [line] };
+
+      await expect(
+        handleCreateExpressSession(ctPayment({ sctm_express_session_request: JSON.stringify(request) })),
+      ).rejects.toThrow('Express requires a cart with shipping mode Single');
+      expect(createMollieSession).not.toHaveBeenCalled();
+    });
+
     it('should reject a cart in another currency', async () => {
       setup();
       (getCartFromPayment as jest.Mock).mockReturnValue(

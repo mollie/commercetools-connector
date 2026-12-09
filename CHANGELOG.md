@@ -11,6 +11,7 @@ Added
 - Express checkout with Mollie sessions: session creation via `sctm_express_session_request`, webhook matching through session metadata, write back of customer data and shipping method to the cart
 - Dynamic shipping options endpoint `POST /express/shipping-options`, based on the shipping methods matching the cart and the wallet address
 - `cartMode: "dedicated"` for Express carts used only for the wallet checkout: the shipping callback writes the wallet address to the cart, so shipping method predicates on the address apply
+- Express sessions require a cart with shipping mode `Single`; carts with shipping mode `Multiple` are rejected with 400
 
 Changed
 

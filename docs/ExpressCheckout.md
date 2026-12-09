@@ -8,7 +8,7 @@ Express Components let the shopper pay with a wallet (PayPal, Google Pay, Apple 
 
 1. Create a `payment` with `amountPlanned` = cart total and attach it to the cart. With dynamic shipping, `amountPlanned` excludes shipping.
 2. Set `custom.fields.sctm_express_session_request` on the payment (see parameters below).
-3. The connector creates the session and returns update actions that set `sctm_express_session_response` and clear the request field. A payment that already has a pending or successful Charge or Authorization gets no new session (400).
+3. The connector creates the session and returns update actions that set `sctm_express_session_response` and clear the request field. A payment that already has a pending or successful Charge or Authorization gets no new session (400), neither does a cart with shipping mode `Multiple` (see below).
 4. Read `clientAccessToken` from `sctm_express_session_response` and mount the component with Mollie.js: `Mollie.Checkout(clientAccessToken).create('express-component')`.
 5. When the cart changes, update `amountPlanned` and set `sctm_express_session_request` again on the same payment. The connector creates a new session; remount the component with the new token. Payments of older sessions are not booked (see below).
 6. After the wallet payment Mollie redirects the shopper to `redirectUrl` and calls the connector webhook. The redirect can arrive before the webhook, so show a pending state until the payment has a transaction with `interactionId` = Mollie payment id.
@@ -28,6 +28,10 @@ With `cartMode: "dedicated"` the shipping callback writes the wallet address to 
 6. When the shopper cancels, nothing needs to be reset: the regular cart was not changed.
 
 The Express cart keeps the customer of the regular cart. A storefront that loads the cart with [Get active Cart](https://docs.commercetools.com/api/projects/me-carts#get-active-cart) gets the most recently modified cart of the customer, which can be the Express cart. Keep the id of the regular cart in the storefront session instead.
+
+**Carts with shipping mode Multiple**
+
+The wallet returns one shipping address and one shipping option, and commercetools rejects `setShippingAddress` and `setShippingMethod` on carts with shipping mode `Multiple`. The connector therefore creates Express sessions only for carts with shipping mode `Single`. The shipping mode of a cart cannot be changed after creation, so shops that use `Multiple` run Express on a dedicated cart: create a new cart with shipping mode `Single` (the default) and the line items of the regular cart, then follow the steps above.
 
 **Parameters of `sctm_express_session_request`**
 
@@ -105,12 +109,12 @@ The webhook finds the commercetools payment through the session metadata and
 
 The connector records an interface interaction on the payment instead of failing the webhook when
 
-| **sctm_action_type**     | **Meaning**                                                                                                                                                                                                                                                                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| expressStalePayment      | A session that is no longer the current one was paid. No transaction is added; refund the payment                                                                                                                                                                                                                                                 |
-| expressAmountMismatch    | Cart total after the write back differs from the paid amount                                                                                                                                                                                                                                                                                      |
-| expressWriteBackFailed   | The cart could not be updated. `step` in the response names the failed update: `customerData` (email, addresses) or `shippingMethod`, for example with multiple shipping mode, external tax mode or a method that no longer matches. Without `step` the cart was not found or is no longer active. A version conflict on the cart is retried once |
-| expressUnreadableSession | `sctm_express_session_response` could not be parsed. No transaction is added; check the Mollie payment and book or refund it                                                                                                                                                                                                                      |
+| **sctm_action_type**     | **Meaning**                                                                                                                                                                                                                                                                                                               |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| expressStalePayment      | A session that is no longer the current one was paid. No transaction is added; refund the payment                                                                                                                                                                                                                         |
+| expressAmountMismatch    | Cart total after the write back differs from the paid amount                                                                                                                                                                                                                                                              |
+| expressWriteBackFailed   | The cart could not be updated. `step` in the response names the failed update: `customerData` (email, addresses) or `shippingMethod`, for example with external tax mode or a method that no longer matches. Without `step` the cart was not found or is no longer active. A version conflict on the cart is retried once |
+| expressUnreadableSession | `sctm_express_session_response` could not be parsed. No transaction is added; check the Mollie payment and book or refund it                                                                                                                                                                                              |
 
 **Required API client scope**
 
