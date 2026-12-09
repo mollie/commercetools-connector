@@ -45,7 +45,7 @@ import {
   shouldPaymentStatusUpdate,
   shouldRefundStatusUpdate,
 } from '../utils/mollie.utils';
-import { getPaymentByMolliePaymentId, updatePayment } from '../commercetools/payment.commercetools';
+import { findPaymentsByMolliePaymentId, getSinglePayment, updatePayment } from '../commercetools/payment.commercetools';
 import { randomUUID } from 'node:crypto';
 import {
   addInterfaceInteraction,
@@ -88,6 +88,7 @@ import { getCartFromPayment, updateCart } from '../commercetools/cart.commerceto
 import { removeCartMollieCustomLineItem } from './cart.service';
 import { logger } from '../utils/logger.utils';
 import { toErrorLog } from '../utils/error.utils';
+import { handleExpressPaymentWebhook } from './express.service';
 
 /**
  * Validates and sorts the payment methods.
@@ -325,7 +326,16 @@ export const handlePaymentWebhook = async (paymentId: string): Promise<boolean> 
 
   const molliePayment = await getPaymentById(paymentId);
 
-  const ctPayment = await getPaymentByMolliePaymentId(molliePayment.id);
+  const ctPayments = await findPaymentsByMolliePaymentId(molliePayment.id);
+
+  if (ctPayments.length === 0) {
+    const expressResult = await handleExpressPaymentWebhook(molliePayment);
+    if (expressResult !== undefined) {
+      return expressResult;
+    }
+  }
+
+  const ctPayment = getSinglePayment(ctPayments);
 
   const pendingChargeTransaction = ctPayment.transactions.find(
     (transaction) => transaction.type === CTTransactionType.Charge && transaction.state === CTTransactionState.Pending,

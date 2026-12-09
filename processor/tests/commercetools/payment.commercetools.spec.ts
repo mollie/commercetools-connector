@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, jest } from '@jest/globals';
-import { getPaymentByMolliePaymentId, updatePayment } from '../../src/commercetools/payment.commercetools';
+import {
+  findPaymentsByMolliePaymentId,
+  getSinglePayment,
+  updatePayment,
+} from '../../src/commercetools/payment.commercetools';
 import { Payment, PaymentUpdateAction } from '@commercetools/platform-sdk';
 import { createApiRoot } from '../../src/client/create.client';
 import { logger } from '../../src/utils/logger.utils';
@@ -46,68 +50,25 @@ describe('Test payment.commercetools', () => {
     jest.clearAllMocks();
   });
 
-  it('getPaymentByMolliePaymentId should return the correct payment', async () => {
+  it('findPaymentsByMolliePaymentId should return all matches without throwing', async () => {
     const getPayments = jest.fn();
+    (createApiRoot as jest.Mock).mockReturnValue({ payments: jest.fn().mockReturnValue({ get: getPayments }) });
+    getPayments.mockReturnValue({ execute: jest.fn().mockReturnValue({ body: { results: [] } }) });
 
-    (createApiRoot as jest.Mock).mockReturnValue({
-      payments: jest.fn().mockReturnValue({
-        get: getPayments,
-      }),
-    });
+    expect(await findPaymentsByMolliePaymentId('tr_none')).toEqual([]);
+    expect(getPayments).toHaveBeenCalledWith({ queryArgs: { where: 'transactions(interactionId="tr_none")' } });
+  });
 
-    getPayments.mockReturnValue({
-      execute: jest.fn().mockReturnValue({
-        body: {
-          results: [CTPayment],
-        },
-      }),
-    });
-
-    const result = await getPaymentByMolliePaymentId(CTPayment.transactions[0].interactionId as string);
-
-    expect(getPayments).toHaveBeenCalledTimes(1);
-    expect(getPayments).toHaveBeenCalledWith({
-      queryArgs: {
-        where: `transactions(interactionId="${CTPayment.transactions[0].interactionId}")`,
-      },
-    });
-    expect(result).toStrictEqual(CTPayment);
-    expect(logger.info).toHaveBeenCalledTimes(1);
+  it('getSinglePayment should return the only payment', () => {
+    expect(getSinglePayment([CTPayment])).toStrictEqual(CTPayment);
     expect(logger.info).toHaveBeenCalledWith(`Found payment with id ${CTPayment.id}`);
   });
 
-  it('getPaymentByMolliePaymentId should throw exception', async () => {
-    const getPayments = jest.fn();
-
-    (createApiRoot as jest.Mock).mockReturnValue({
-      payments: jest.fn().mockReturnValue({
-        get: getPayments,
-      }),
-    });
-
-    getPayments.mockReturnValue({
-      execute: jest.fn().mockReturnValue({
-        body: {
-          results: [],
-        },
-      }),
-    });
-
-    try {
-      await getPaymentByMolliePaymentId(CTPayment.transactions[0].interactionId as string);
-    } catch (error: any) {
-      expect(getPayments).toHaveBeenCalledTimes(1);
-      expect(getPayments).toHaveBeenCalledWith({
-        queryArgs: {
-          where: `transactions(interactionId="${CTPayment.transactions[0].interactionId}")`,
-        },
-      });
-      expect(error).toBeInstanceOf(CustomError);
-      expect(error.statusCode).toBe(400);
-      expect(error.message).toBe('Bad request: There is not any assigned payment');
-      expect(logger.error).toHaveBeenCalledTimes(1);
-      expect(logger.error).toHaveBeenCalledWith('There is not any assigned payment');
-    }
+  it.each([[[]], [[CTPayment, CTPayment]]])('getSinglePayment should throw without exactly one payment', (results) => {
+    expect(() => getSinglePayment(results as Payment[])).toThrow(
+      new CustomError(400, 'Bad request: There is not any assigned payment'),
+    );
+    expect(logger.error).toHaveBeenCalledWith('There is not any assigned payment');
   });
 
   it('updatePayment should call commercetools ', async () => {

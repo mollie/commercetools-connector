@@ -166,6 +166,11 @@ const shouldGetApplePaySession = (ctPayment: Payment): boolean => {
   return !!applePayRequest && applePayRequest.length > 0;
 };
 
+const shouldCreateExpressSession = (ctPayment: Payment): boolean => {
+  const expressRequest = ctPayment.custom?.fields?.[CustomFields.express.session.request];
+  return !!expressRequest && expressRequest.length > 0;
+};
+
 export const determinePaymentAction = (ctPayment?: Payment): DeterminePaymentActionType => {
   if (!ctPayment) {
     logger.error(ErrorMessages.paymentObjectNotFound);
@@ -178,6 +183,10 @@ export const determinePaymentAction = (ctPayment?: Payment): DeterminePaymentAct
 
   if (shouldGetApplePaySession(ctPayment)) {
     return ConnectorActions.GetApplePaySession;
+  }
+
+  if (shouldCreateExpressSession(ctPayment)) {
+    return ConnectorActions.CreateExpressSession;
   }
 
   const groups = getTransactionGroups(ctPayment.transactions);

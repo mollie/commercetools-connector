@@ -181,6 +181,20 @@ describe('Test customFields.commercetools.ts', () => {
           required: false,
           inputHint: 'MultiLine',
         },
+        {
+          name: CustomFields.express.session.request,
+          label: { en: 'Express Request', de: 'Express Anfrage' },
+          type: { name: 'String' },
+          required: false,
+          inputHint: 'MultiLine',
+        },
+        {
+          name: CustomFields.express.session.response,
+          label: { en: 'Express Response', de: 'Express Antwort' },
+          type: { name: 'String' },
+          required: false,
+          inputHint: 'MultiLine',
+        },
       ],
     };
 

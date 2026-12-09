@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## Unreleased
+
+Added
+
+- Express checkout with Mollie sessions: session creation via `sctm_express_session_request`, webhook matching through session metadata, write back of customer data and shipping method to the cart
+- Dynamic shipping options endpoint `POST /express/shipping-options`, based on the shipping methods matching the cart and the wallet address
+
+Changed
+
+- The metadata key `sessionRef` is reserved for Express sessions and removed from the metadata of regular payments
+- The webhook matches payments by transaction `interactionId` first and uses the Express metadata only for payments without a match
+
 ## v2.1.0
 
 Added

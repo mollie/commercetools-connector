@@ -1,4 +1,5 @@
 import {
+  EXPRESS_SESSION_REF_METADATA_KEY,
   CustomFields,
   MOLLIE_SHIPPING_LINE_DESCRIPTION,
   MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM,
@@ -182,6 +183,21 @@ const addAdditionalMollieLines = (
   }
 };
 
+const removeExpressMetadata = (metadata: unknown, ctPaymentId: string) => {
+  if (!metadata || typeof metadata !== 'object' || !(EXPRESS_SESSION_REF_METADATA_KEY in metadata)) {
+    return metadata ?? null;
+  }
+
+  logger.warn(`SCTM - PAYMENT PROCESSING - Removed reserved metadata key ${EXPRESS_SESSION_REF_METADATA_KEY}`, {
+    commerceToolsId: ctPaymentId,
+  });
+
+  const rest = { ...(metadata as Record<string, unknown>) };
+  delete rest[EXPRESS_SESSION_REF_METADATA_KEY];
+
+  return rest;
+};
+
 export const createMollieCreatePaymentParams = (
   payment: Payment,
   extensionUrl: string,
@@ -219,7 +235,7 @@ export const createMollieCreatePaymentParams = (
     method: method as MethodEnum,
     issuer: issuer ?? '',
     restrictPaymentMethodsToCountry: paymentRequest.restrictPaymentMethodsToCountry ?? null,
-    metadata: paymentRequest.metadata ?? null,
+    metadata: removeExpressMetadata(paymentRequest.metadata, payment.id),
     applicationFee: paymentRequest.applicationFee ?? {},
     include: paymentRequest.include ?? '',
     captureMode: paymentRequest.captureMode ?? '',

@@ -382,6 +382,36 @@ describe('determinePaymentAction', () => {
       expectedConnectorAction: ConnectorActions.GetApplePaySession,
       expectedErrorMessage: '',
     },
+    {
+      CTPayment: {
+        id: '5c8b0375-305a-4f19-ae8e-07806b101999',
+        key: 'create-express-session-case',
+        version: 1,
+        createdAt: '2024-07-04T14:07:35.625Z',
+        lastModifiedAt: '2024-07-04T14:07:35.625Z',
+        amountPlanned: {
+          type: 'centPrecision',
+          currencyCode: 'EUR',
+          centAmount: 1000,
+          fractionDigits: 2,
+        },
+        paymentStatus: {},
+        transactions: [],
+        interfaceInteractions: [],
+        paymentMethodInfo: {},
+        custom: {
+          type: {
+            typeId: 'type',
+            id: 'sctm-payment-custom-type',
+          },
+          fields: {
+            sctm_express_session_request: JSON.stringify({ description: 'Order', redirectUrl: 'https://shop.test' }),
+          },
+        } as unknown as CustomFields,
+      } as Payment,
+      expectedConnectorAction: ConnectorActions.CreateExpressSession,
+      expectedErrorMessage: '',
+    },
   ];
 
   it.each(dataSet)(

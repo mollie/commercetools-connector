@@ -1,0 +1,736 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { Cart, Payment } from '@commercetools/platform-sdk';
+import { PaymentResponse as MPayment } from 'mollie-api-typescript/models';
+import {
+  handleCreateExpressSession,
+  handleExpressPaymentWebhook,
+  handleExpressShippingCallback,
+} from '../../src/service/express.service';
+import { createMollieSession, getPaymentLineReferences } from '../../src/mollie/payment.mollie';
+import { getPaymentExtension } from '../../src/commercetools/extensions.commercetools';
+import { getCartFromPayment, updateCart } from '../../src/commercetools/cart.commercetools';
+import { getPaymentById, updatePayment } from '../../src/commercetools/payment.commercetools';
+import {
+  getShippingMethodsMatchingCartLocation,
+  getTaxCategoryById,
+} from '../../src/commercetools/shippingMethod.commercetools';
+import { hashCallbackToken } from '../../src/utils/express.utils';
+
+jest.mock('node:crypto', () => ({
+  ...jest.requireActual<typeof import('node:crypto')>('node:crypto'),
+  randomUUID: () => 'uuid-1',
+}));
+jest.mock('../../src/mollie/payment.mollie');
+jest.mock('../../src/commercetools/extensions.commercetools');
+jest.mock('../../src/commercetools/cart.commercetools');
+jest.mock('../../src/commercetools/payment.commercetools');
+jest.mock('../../src/commercetools/shippingMethod.commercetools');
+
+const line = {
+  description: 'Item',
+  quantity: 1,
+  unitPrice: { currency: 'EUR', value: '10.00' },
+  totalAmount: { currency: 'EUR', value: '10.00' },
+};
+
+const cart = {
+  id: 'cart-id',
+  cartState: 'Active',
+  locale: 'de',
+  lineItems: [{ totalPrice: { centAmount: 1000 } }],
+  customLineItems: [],
+  totalPrice: { currencyCode: 'EUR', centAmount: 1000, fractionDigits: 2 },
+} as unknown as Cart;
+
+const ctPayment = (fields: Record<string, string>, overrides: Partial<Payment> = {}): Payment =>
+  ({
+    id: 'payment-id',
+    version: 3,
+    amountPlanned: { type: 'centPrecision', currencyCode: 'EUR', centAmount: 1000, fractionDigits: 2 },
+    transactions: [],
+    interfaceInteractions: [],
+    paymentMethodInfo: {},
+    custom: { fields },
+    ...overrides,
+  }) as unknown as Payment;
+
+const callbackToken = 'c'.repeat(64);
+
+const storedSession = (overrides: Record<string, unknown> = {}) =>
+  JSON.stringify({
+    sessionId: 'sess_current',
+    clientAccessToken: 'token',
+    sessionRef: 'ref-current',
+    amount: { currency: 'EUR', value: '10.00' },
+    shipping: 'dynamic',
+    createdAt: '2026-12-02T10:00:00+00:00',
+    callbackTokenHash: hashCallbackToken(callbackToken),
+    ...overrides,
+  });
+
+const molliePayment = (overrides: Record<string, unknown> = {}): MPayment =>
+  ({
+    id: 'tr_123',
+    status: 'paid',
+    method: 'creditcard',
+    createdAt: '2026-12-02T10:05:00+00:00',
+    amount: { currency: 'EUR', value: '14.95' },
+    metadata: { ctPaymentId: 'payment-id', ctCartId: 'cart-id', sessionRef: 'ref-current' },
+    details: { wallet: 'googlepay', cardNumber: '1234' },
+    billingAddress: { email: 'shopper@example.com' },
+    shippingAddress: {
+      givenName: 'Given',
+      familyName: 'Family',
+      streetAndNumber: 'Street 1',
+      postalCode: '12345',
+      city: 'City',
+      country: 'DE',
+    },
+    lines: [
+      { type: 'physical', description: 'Item', totalAmount: { currency: 'EUR', value: '10.00' } },
+      { type: 'shipping_fee', totalAmount: { currency: 'EUR', value: '4.95' } },
+    ],
+    ...overrides,
+  }) as unknown as MPayment;
+
+describe('Test express.service.ts', () => {
+  beforeEach(() => {
+    // The SDK drops lines[].reference, so the service reads it raw.
+    (getPaymentLineReferences as jest.Mock).mockReturnValue(
+      Promise.resolve([{ type: 'physical' }, { type: 'shipping_fee', reference: 'key:standard' }]),
+    );
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  describe('handleCreateExpressSession', () => {
+    const setup = () => {
+      (getPaymentExtension as jest.Mock).mockReturnValue(
+        Promise.resolve({ destination: { type: 'HTTP', url: 'https://processor.test/processor' } }),
+      );
+      (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve(cart));
+      (createMollieSession as jest.Mock).mockReturnValue(
+        Promise.resolve({
+          id: 'sess_new',
+          status: 'open',
+          clientAccessToken: 'client-token',
+          amount: { currency: 'EUR', value: '10.00' },
+          createdAt: '2026-12-02T10:00:00+00:00',
+        }),
+      );
+    };
+
+    it('should create a session and store id, token and sessionRef', async () => {
+      setup();
+      const request = { description: 'Order 1', redirectUrl: 'https://shop.test/return', lines: [line] };
+
+      const result = await handleCreateExpressSession(
+        ctPayment({ sctm_express_session_request: JSON.stringify(request) }),
+      );
+
+      expect(createMollieSession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          amount: { currency: 'EUR', value: '10.00' },
+          metadata: { ctPaymentId: 'payment-id', ctCartId: 'cart-id', sessionRef: 'uuid-1' },
+          payment: { webhookUrl: 'https://processor.test/webhook' },
+        }),
+      );
+      expect((createMollieSession as jest.Mock).mock.calls[0][0]).not.toHaveProperty('shipping');
+
+      expect(result.statusCode).toBe(201);
+      expect(result.actions?.slice(0, 2)).toEqual([
+        {
+          action: 'setCustomField',
+          name: 'sctm_express_session_response',
+          value: JSON.stringify({
+            sessionId: 'sess_new',
+            clientAccessToken: 'client-token',
+            sessionRef: 'uuid-1',
+            amount: { currency: 'EUR', value: '10.00' },
+            shipping: 'none',
+            createdAt: '2026-12-02T10:00:00+00:00',
+          }),
+        },
+        { action: 'setCustomField', name: 'sctm_express_session_request', value: '' },
+      ]);
+      expect(result.actions?.[2]).toMatchObject({
+        action: 'addInterfaceInteraction',
+        fields: { sctm_action_type: 'createExpressSession' },
+      });
+    });
+
+    it('should set a tokenized callback URL and store only its hash with dynamic shipping', async () => {
+      setup();
+      const request = {
+        description: 'Order 1',
+        redirectUrl: 'https://shop.test/return',
+        lines: [line],
+        shipping: 'dynamic',
+      };
+
+      const result = await handleCreateExpressSession(
+        ctPayment({ sctm_express_session_request: JSON.stringify(request) }),
+      );
+
+      const callbackUrl = new URL(
+        ((createMollieSession as jest.Mock).mock.calls[0][0] as any).shipping.callbackUrl as string,
+      );
+      expect(callbackUrl.origin + callbackUrl.pathname).toBe('https://processor.test/express/shipping-options');
+      expect(callbackUrl.searchParams.get('payment')).toBe('payment-id');
+
+      const token = callbackUrl.searchParams.get('ref') as string;
+      const stored = JSON.parse((result.actions?.[0] as any).value as string);
+      expect(stored.shipping).toBe('dynamic');
+      expect(stored.callbackTokenHash).toBe(hashCallbackToken(token));
+      expect(JSON.stringify(result.actions)).not.toContain(token);
+    });
+
+    it.each([
+      ['Charge', 'Success'],
+      ['Charge', 'Pending'],
+      ['Authorization', 'Success'],
+    ])('should refuse a new session when the payment has a %s transaction in state %s', async (type, state) => {
+      setup();
+      const request = { description: 'Order 1', redirectUrl: 'https://shop.test/return', lines: [line] };
+
+      await expect(
+        handleCreateExpressSession(
+          ctPayment({ sctm_express_session_request: JSON.stringify(request) }, {
+            transactions: [{ type, state }],
+          } as unknown as Partial<Payment>),
+        ),
+      ).rejects.toThrow('Payment already has a pending or successful transaction');
+      expect(createMollieSession).not.toHaveBeenCalled();
+    });
+
+    it('should allow a new session after a failed transaction', async () => {
+      setup();
+      const request = { description: 'Order 1', redirectUrl: 'https://shop.test/return', lines: [line] };
+
+      const result = await handleCreateExpressSession(
+        ctPayment({ sctm_express_session_request: JSON.stringify(request) }, {
+          transactions: [{ type: 'Charge', state: 'Failure' }],
+        } as unknown as Partial<Payment>),
+      );
+
+      expect(result.statusCode).toBe(201);
+    });
+
+    it('should reject a cart in another currency', async () => {
+      setup();
+      (getCartFromPayment as jest.Mock).mockReturnValue(
+        Promise.resolve({ ...cart, totalPrice: { currencyCode: 'CHF', centAmount: 1000 } }),
+      );
+      const request = { description: 'Order 1', redirectUrl: 'https://shop.test/return', lines: [line] };
+
+      await expect(
+        handleCreateExpressSession(ctPayment({ sctm_express_session_request: JSON.stringify(request) })),
+      ).rejects.toThrow('Cart and payment currencies differ');
+      expect(createMollieSession).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('handleExpressPaymentWebhook', () => {
+    it('should return undefined for payments without Express metadata', async () => {
+      expect(await handleExpressPaymentWebhook(molliePayment({ metadata: null }))).toBeUndefined();
+      expect(await handleExpressPaymentWebhook(molliePayment({ metadata: { ctPaymentId: 'x' } }))).toBeUndefined();
+      expect(getPaymentById).not.toHaveBeenCalled();
+    });
+
+    it('should not add a second transaction when a parallel webhook already booked it', async () => {
+      (getPaymentById as jest.Mock).mockReturnValue(
+        Promise.resolve(
+          ctPayment({ sctm_express_session_response: storedSession() }, {
+            transactions: [{ interactionId: 'tr_123' }],
+          } as unknown as Partial<Payment>),
+        ),
+      );
+
+      expect(await handleExpressPaymentWebhook(molliePayment())).toBeUndefined();
+      expect(updatePayment).not.toHaveBeenCalled();
+      expect(updateCart).not.toHaveBeenCalled();
+    });
+
+    it('should return undefined when the payment has no Express session', async () => {
+      (getPaymentById as jest.Mock).mockReturnValue(Promise.resolve(ctPayment({})));
+
+      expect(await handleExpressPaymentWebhook(molliePayment())).toBeUndefined();
+    });
+
+    it('should flag an unreadable session response once and stop retries', async () => {
+      const payment = ctPayment({ sctm_express_session_response: '{broken' });
+      (getPaymentById as jest.Mock).mockReturnValue(Promise.resolve(payment));
+
+      expect(await handleExpressPaymentWebhook(molliePayment())).toBe(true);
+      const actions = (updatePayment as jest.Mock).mock.calls[0][1] as any[];
+      expect(actions).toHaveLength(1);
+      expect(actions[0]).toMatchObject({ fields: { sctm_action_type: 'expressUnreadableSession' } });
+
+      jest.clearAllMocks();
+      (getPaymentById as jest.Mock).mockReturnValue(
+        Promise.resolve(
+          ctPayment({ sctm_express_session_response: '{broken' }, {
+            interfaceInteractions: [
+              {
+                fields: {
+                  sctm_action_type: 'expressUnreadableSession',
+                  sctm_request: JSON.stringify({ molliePaymentId: 'tr_123' }),
+                },
+              },
+            ],
+          } as unknown as Partial<Payment>),
+        ),
+      );
+
+      expect(await handleExpressPaymentWebhook(molliePayment())).toBe(true);
+      expect(updatePayment).not.toHaveBeenCalled();
+    });
+
+    it('should retry a cart update once with the current version on a version conflict', async () => {
+      (getPaymentById as jest.Mock).mockReturnValue(
+        Promise.resolve(ctPayment({ sctm_express_session_response: storedSession() })),
+      );
+      (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve({ ...cart, version: 1 }));
+      const conflict = { statusCode: 409, body: { errors: [{ code: 'ConcurrentModification', currentVersion: 4 }] } };
+      (updateCart as jest.Mock)
+        .mockReturnValueOnce(Promise.reject(conflict))
+        .mockReturnValueOnce(Promise.resolve({ ...cart, version: 5 }))
+        .mockReturnValueOnce(
+          Promise.resolve({ ...cart, version: 6, totalPrice: { currencyCode: 'EUR', centAmount: 1495 } }),
+        );
+
+      await handleExpressPaymentWebhook(molliePayment());
+
+      expect(updateCart).toHaveBeenCalledTimes(3);
+      expect((updateCart as jest.Mock).mock.calls[1][0]).toMatchObject({ version: 4 });
+      expect((updateCart as jest.Mock).mock.calls[2][0]).toMatchObject({ version: 5 });
+      const actions = (updatePayment as jest.Mock).mock.calls[0][1] as any[];
+      expect(actions.some((action) => action.action === 'addInterfaceInteraction')).toBe(false);
+    });
+
+    it('should flag a second version conflict instead of retrying again', async () => {
+      (getPaymentById as jest.Mock).mockReturnValue(
+        Promise.resolve(ctPayment({ sctm_express_session_response: storedSession() })),
+      );
+      (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve(cart));
+      const conflict = { statusCode: 409, body: { errors: [{ code: 'ConcurrentModification', currentVersion: 4 }] } };
+      (updateCart as jest.Mock).mockReturnValue(Promise.reject(conflict));
+
+      await handleExpressPaymentWebhook(molliePayment());
+
+      expect(updateCart).toHaveBeenCalledTimes(2);
+      const actions = (updatePayment as jest.Mock).mock.calls[0][1] as any[];
+      expect(actions[0]).toMatchObject({ fields: { sctm_action_type: 'expressWriteBackFailed' } });
+      expect(actions[actions.length - 1].action).toBe('addTransaction');
+    });
+
+    it('should flag a payment of an outdated session once and add no transaction', async () => {
+      const payment = ctPayment({ sctm_express_session_response: storedSession() });
+      (getPaymentById as jest.Mock).mockReturnValue(Promise.resolve(payment));
+
+      const result = await handleExpressPaymentWebhook(
+        molliePayment({ metadata: { ctPaymentId: 'payment-id', ctCartId: 'cart-id', sessionRef: 'ref-old' } }),
+      );
+
+      expect(result).toBe(true);
+      expect(updatePayment).toHaveBeenCalledTimes(1);
+      const actions = (updatePayment as jest.Mock).mock.calls[0][1] as any[];
+      expect(actions).toHaveLength(1);
+      expect(actions[0]).toMatchObject({
+        action: 'addInterfaceInteraction',
+        fields: { sctm_action_type: 'expressStalePayment' },
+      });
+      expect(getCartFromPayment).not.toHaveBeenCalled();
+    });
+
+    it('should not flag an outdated session twice', async () => {
+      const payment = ctPayment({ sctm_express_session_response: storedSession() }, {
+        interfaceInteractions: [
+          {
+            fields: {
+              sctm_action_type: 'expressStalePayment',
+              sctm_request: JSON.stringify({ molliePaymentId: 'tr_123' }),
+            },
+          },
+        ],
+      } as unknown as Partial<Payment>);
+      (getPaymentById as jest.Mock).mockReturnValue(Promise.resolve(payment));
+
+      const result = await handleExpressPaymentWebhook(
+        molliePayment({ metadata: { ctPaymentId: 'payment-id', ctCartId: 'cart-id', sessionRef: 'ref-old' } }),
+      );
+
+      expect(result).toBe(true);
+      expect(updatePayment).not.toHaveBeenCalled();
+    });
+
+    it('should write back to the cart, then add the transaction and paid amount', async () => {
+      const payment = ctPayment({ sctm_express_session_response: storedSession() });
+      (getPaymentById as jest.Mock).mockReturnValue(Promise.resolve(payment));
+      (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve(cart));
+      (updateCart as jest.Mock).mockReturnValue(
+        Promise.resolve({ ...cart, totalPrice: { currencyCode: 'EUR', centAmount: 1495 } }),
+      );
+
+      const result = await handleExpressPaymentWebhook(molliePayment());
+
+      expect(result).toBe(true);
+      expect(updateCart).toHaveBeenCalledTimes(2);
+      const customerDataActions = (updateCart as jest.Mock).mock.calls[0][1] as any[];
+      expect(customerDataActions.map((action) => action.action)).toEqual([
+        'setCustomerEmail',
+        'setShippingAddress',
+        'setBillingAddress',
+      ]);
+      expect(customerDataActions[2].address).toMatchObject({ streetName: 'Street 1', email: 'shopper@example.com' });
+      expect((updateCart as jest.Mock).mock.calls[1][1]).toEqual([
+        { action: 'setShippingMethod', shippingMethod: { typeId: 'shipping-method', key: 'standard' } },
+      ]);
+
+      expect(updatePayment).toHaveBeenCalledWith(payment, [
+        { action: 'changeAmountPlanned', amount: { centAmount: 1495, currencyCode: 'EUR' } },
+        { action: 'setMethodInfoMethod', method: 'googlepay' },
+        {
+          action: 'addTransaction',
+          transaction: {
+            type: 'Charge',
+            amount: { centAmount: 1495, currencyCode: 'EUR' },
+            state: 'Success',
+            interactionId: 'tr_123',
+            timestamp: '2026-12-02T10:05:00+00:00',
+          },
+        },
+      ]);
+      expect(JSON.stringify((updatePayment as jest.Mock).mock.calls)).not.toContain('1234');
+    });
+
+    it('should flag a cart total that differs from the paid amount', async () => {
+      (getPaymentById as jest.Mock).mockReturnValue(
+        Promise.resolve(ctPayment({ sctm_express_session_response: storedSession() })),
+      );
+      (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve(cart));
+      (updateCart as jest.Mock).mockReturnValue(
+        Promise.resolve({ ...cart, totalPrice: { currencyCode: 'EUR', centAmount: 1595 } }),
+      );
+
+      await handleExpressPaymentWebhook(molliePayment());
+
+      const actions = (updatePayment as jest.Mock).mock.calls[0][1] as any[];
+      expect(actions[0]).toMatchObject({ fields: { sctm_action_type: 'expressAmountMismatch' } });
+      expect(actions[actions.length - 1].action).toBe('addTransaction');
+    });
+
+    it('should skip the shipping method and still add the transaction when the customer data update fails', async () => {
+      (getPaymentById as jest.Mock).mockReturnValue(
+        Promise.resolve(ctPayment({ sctm_express_session_response: storedSession() })),
+      );
+      (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve(cart));
+      (updateCart as jest.Mock).mockReturnValue(Promise.reject(new Error('InvalidOperation')));
+
+      const result = await handleExpressPaymentWebhook(molliePayment());
+
+      expect(result).toBe(true);
+      expect(updateCart).toHaveBeenCalledTimes(1);
+      const actions = (updatePayment as jest.Mock).mock.calls[0][1] as any[];
+      expect(actions[0]).toMatchObject({ fields: { sctm_action_type: 'expressWriteBackFailed' } });
+      expect(JSON.parse(actions[0].fields.sctm_response)).toEqual({ step: 'customerData', error: 'InvalidOperation' });
+      expect(actions.filter((action) => action.action === 'addInterfaceInteraction')).toHaveLength(1);
+      expect(actions[actions.length - 1].action).toBe('addTransaction');
+    });
+
+    it('should keep the customer data and flag only the shipping method when setShippingMethod fails', async () => {
+      (getPaymentById as jest.Mock).mockReturnValue(
+        Promise.resolve(ctPayment({ sctm_express_session_response: storedSession() })),
+      );
+      (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve(cart));
+      (updateCart as jest.Mock)
+        .mockReturnValueOnce(Promise.resolve({ ...cart, version: 2 }))
+        .mockReturnValueOnce(Promise.reject(new Error('Multiple shipping mode')));
+
+      const result = await handleExpressPaymentWebhook(molliePayment());
+
+      expect(result).toBe(true);
+      expect(updateCart).toHaveBeenCalledTimes(2);
+      expect((updateCart as jest.Mock).mock.calls[1][0]).toMatchObject({ version: 2 });
+
+      const actions = (updatePayment as jest.Mock).mock.calls[0][1] as any[];
+      expect(actions[0]).toMatchObject({ fields: { sctm_action_type: 'expressWriteBackFailed' } });
+      expect(JSON.parse(actions[0].fields.sctm_response)).toEqual({
+        step: 'shippingMethod',
+        error: 'Multiple shipping mode',
+      });
+      // Without shipping the cart total (10.00) differs from the paid amount (14.95).
+      expect(actions[1]).toMatchObject({ fields: { sctm_action_type: 'expressAmountMismatch' } });
+      expect(actions[actions.length - 1].action).toBe('addTransaction');
+    });
+
+    it('should flag the shipping method step when the line references cannot be read', async () => {
+      (getPaymentById as jest.Mock).mockReturnValue(
+        Promise.resolve(ctPayment({ sctm_express_session_response: storedSession() })),
+      );
+      (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve(cart));
+      (updateCart as jest.Mock).mockReturnValue(Promise.resolve({ ...cart, version: 2 }));
+      (getPaymentLineReferences as jest.Mock).mockReturnValue(Promise.reject(new Error('read failed')));
+
+      expect(await handleExpressPaymentWebhook(molliePayment())).toBe(true);
+      expect(getPaymentLineReferences).toHaveBeenCalledWith('tr_123');
+      expect(updateCart).toHaveBeenCalledTimes(1);
+
+      const actions = (updatePayment as jest.Mock).mock.calls[0][1] as any[];
+      expect(actions[0]).toMatchObject({ fields: { sctm_action_type: 'expressWriteBackFailed' } });
+      expect(JSON.parse(actions[0].fields.sctm_response)).toEqual({ step: 'shippingMethod', error: 'read failed' });
+      expect(actions[actions.length - 1].action).toBe('addTransaction');
+    });
+
+    it('should send a single update without shipping_fee line', async () => {
+      (getPaymentById as jest.Mock).mockReturnValue(
+        Promise.resolve(ctPayment({ sctm_express_session_response: storedSession() })),
+      );
+      (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve(cart));
+      (updateCart as jest.Mock).mockReturnValue(Promise.resolve(cart));
+
+      await handleExpressPaymentWebhook(molliePayment({ amount: { currency: 'EUR', value: '10.00' }, lines: [] }));
+
+      expect(updateCart).toHaveBeenCalledTimes(1);
+      expect(getPaymentLineReferences).not.toHaveBeenCalled();
+      const actions = (updatePayment as jest.Mock).mock.calls[0][1] as any[];
+      expect(actions.some((action) => action.action === 'addInterfaceInteraction')).toBe(false);
+    });
+
+    it('should not write back an ordered cart', async () => {
+      (getPaymentById as jest.Mock).mockReturnValue(
+        Promise.resolve(ctPayment({ sctm_express_session_response: storedSession() })),
+      );
+      (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve({ ...cart, cartState: 'Ordered' }));
+
+      await handleExpressPaymentWebhook(molliePayment());
+
+      expect(updateCart).not.toHaveBeenCalled();
+      const actions = (updatePayment as jest.Mock).mock.calls[0][1] as any[];
+      expect(actions[0]).toMatchObject({ fields: { sctm_action_type: 'expressWriteBackFailed' } });
+    });
+
+    it('should add a failed transaction without write back for failed payments', async () => {
+      (getPaymentById as jest.Mock).mockReturnValue(
+        Promise.resolve(ctPayment({ sctm_express_session_response: storedSession() })),
+      );
+
+      await handleExpressPaymentWebhook(
+        molliePayment({ status: 'failed', amount: { currency: 'EUR', value: '10.00' }, method: 'paypal', details: {} }),
+      );
+
+      expect(getCartFromPayment).not.toHaveBeenCalled();
+      expect(updatePayment).toHaveBeenCalledWith(expect.anything(), [
+        { action: 'setMethodInfoMethod', method: 'paypal' },
+        {
+          action: 'addTransaction',
+          transaction: expect.objectContaining({ type: 'Charge', state: 'Failure', interactionId: 'tr_123' }),
+        },
+      ]);
+    });
+
+    it.each([['open'], ['pending']])('should book status %s as Pending, never as Initial', async (status) => {
+      (getPaymentById as jest.Mock).mockReturnValue(
+        Promise.resolve(ctPayment({ sctm_express_session_response: storedSession() })),
+      );
+      (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve(cart));
+      (updateCart as jest.Mock).mockReturnValue(
+        Promise.resolve({ ...cart, totalPrice: { currencyCode: 'EUR', centAmount: 1495 } }),
+      );
+
+      await handleExpressPaymentWebhook(molliePayment({ status }));
+
+      const actions = (updatePayment as jest.Mock).mock.calls[0][1] as any[];
+      expect(actions[actions.length - 1].transaction).toMatchObject({ type: 'Charge', state: 'Pending' });
+    });
+
+    it('should add an authorization for manual capture', async () => {
+      (getPaymentById as jest.Mock).mockReturnValue(
+        Promise.resolve(ctPayment({ sctm_express_session_response: storedSession() })),
+      );
+      (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve(cart));
+      (updateCart as jest.Mock).mockReturnValue(
+        Promise.resolve({ ...cart, totalPrice: { currencyCode: 'EUR', centAmount: 1495 } }),
+      );
+
+      await handleExpressPaymentWebhook(molliePayment({ status: 'authorized', captureMode: 'manual' }));
+
+      const actions = (updatePayment as jest.Mock).mock.calls[0][1] as any[];
+      expect(actions[actions.length - 1].transaction).toMatchObject({ type: 'Authorization', state: 'Success' });
+    });
+  });
+
+  describe('handleExpressShippingCallback', () => {
+    const paymentId = '11111111-2222-4333-8444-555555555555';
+    const body = {
+      event: 'shipping-address-changed',
+      sessionId: 'sess_current',
+      shippingAddress: { country: 'DE', region: '', city: 'City', postalCode: '12345' },
+    };
+
+    const shippingMethod = {
+      id: 'sm-id',
+      key: 'standard',
+      name: 'Standard',
+      taxCategory: { typeId: 'tax-category', id: 'tax-id' },
+      zoneRates: [
+        {
+          shippingRates: [
+            { isMatching: true, price: { currencyCode: 'EUR', centAmount: 495, fractionDigits: 2 }, tiers: [] },
+          ],
+        },
+      ],
+    };
+
+    const taxCategory = (includedInPrice: boolean) => ({
+      id: 'tax-id',
+      rates: [{ country: 'DE', amount: 0.19, includedInPrice }],
+    });
+
+    const setup = (session = storedSession(), cartOverrides: Record<string, unknown> = {}) => {
+      (getPaymentById as jest.Mock).mockReturnValue(
+        Promise.resolve(ctPayment({ sctm_express_session_response: session })),
+      );
+      (getCartFromPayment as jest.Mock).mockReturnValue(
+        Promise.resolve({ ...cart, taxMode: 'Platform', taxRoundingMode: 'HalfEven', ...cartOverrides }),
+      );
+      (getTaxCategoryById as jest.Mock).mockReturnValue(Promise.resolve(taxCategory(true)));
+    };
+
+    const optionValues = (result: Awaited<ReturnType<typeof handleExpressShippingCallback>>) =>
+      result.statusCode === 200 ? result.body.options.map((option) => option.amount.value) : result;
+
+    it('should return the shipping methods matching cart and address as options', async () => {
+      setup();
+      (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(Promise.resolve([shippingMethod]));
+
+      const result = await handleExpressShippingCallback(body, paymentId, callbackToken);
+
+      expect(getPaymentById).toHaveBeenCalledWith(paymentId);
+      expect(getShippingMethodsMatchingCartLocation).toHaveBeenCalledWith('cart-id', 'DE', undefined);
+      expect(result).toEqual({
+        statusCode: 200,
+        body: {
+          options: [{ reference: 'key:standard', description: 'Standard', amount: { currency: 'EUR', value: '4.95' } }],
+        },
+      });
+      expect(updateCart).not.toHaveBeenCalled();
+    });
+
+    it('should add the tax to net rates and load each tax category once', async () => {
+      setup();
+      (getTaxCategoryById as jest.Mock).mockReturnValue(Promise.resolve(taxCategory(false)));
+      (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(
+        Promise.resolve([shippingMethod, { ...shippingMethod, id: 'sm-2', key: 'second' }]),
+      );
+
+      const result = await handleExpressShippingCallback(body, paymentId, callbackToken);
+
+      expect(optionValues(result)).toEqual(['5.89', '5.89']);
+      expect(getTaxCategoryById).toHaveBeenCalledTimes(1);
+    });
+
+    it('should use the configured price when the tax category cannot be read', async () => {
+      setup();
+      (getTaxCategoryById as jest.Mock).mockReturnValue(Promise.reject(new Error('insufficient_scope')));
+      (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(Promise.resolve([shippingMethod]));
+
+      expect(optionValues(await handleExpressShippingCallback(body, paymentId, callbackToken))).toEqual(['4.95']);
+    });
+
+    it('should not calculate taxes for carts with external or disabled tax mode', async () => {
+      setup(storedSession(), { taxMode: 'External' });
+      (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(Promise.resolve([shippingMethod]));
+
+      expect(optionValues(await handleExpressShippingCallback(body, paymentId, callbackToken))).toEqual(['4.95']);
+      expect(getTaxCategoryById).not.toHaveBeenCalled();
+    });
+
+    it('should skip methods without a tax rate for the country or without a price for the cart', async () => {
+      setup();
+      (getTaxCategoryById as jest.Mock).mockReturnValue(Promise.resolve({ id: 'tax-id', rates: [] }));
+      (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(
+        Promise.resolve([
+          shippingMethod,
+          {
+            ...shippingMethod,
+            id: 'sm-chf',
+            zoneRates: [
+              { shippingRates: [{ isMatching: true, price: { currencyCode: 'CHF', centAmount: 1 }, tiers: [] }] },
+            ],
+          },
+        ]),
+      );
+
+      expect(await handleExpressShippingCallback(body, paymentId, callbackToken)).toEqual({
+        statusCode: 422,
+        body: { type: 'unsupported-address', detail: 'No shipping method available for DE' },
+      });
+    });
+
+    it('should pass the region as state', async () => {
+      setup();
+      (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(Promise.resolve([]));
+
+      await handleExpressShippingCallback(
+        { ...body, shippingAddress: { ...body.shippingAddress, region: ' NRW ' } },
+        paymentId,
+        callbackToken,
+      );
+
+      expect(getShippingMethodsMatchingCartLocation).toHaveBeenCalledTimes(1);
+      expect(getShippingMethodsMatchingCartLocation).toHaveBeenCalledWith('cart-id', 'DE', 'NRW');
+    });
+
+    it('should answer 422 when no method ships to the address', async () => {
+      setup();
+      (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(Promise.resolve([]));
+
+      expect(await handleExpressShippingCallback(body, paymentId, callbackToken)).toEqual({
+        statusCode: 422,
+        body: { type: 'unsupported-address', detail: 'No shipping method available for DE' },
+      });
+    });
+
+    it('should reject an invalid payload', async () => {
+      await expect(
+        handleExpressShippingCallback({ ...body, event: 'x' }, paymentId, callbackToken),
+      ).rejects.toMatchObject({
+        statusCode: 400,
+      });
+      expect(getPaymentById).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a wrong token', 'd'.repeat(64), storedSession()],
+      ['a missing token', undefined, storedSession()],
+      ['a session without dynamic shipping', callbackToken, storedSession({ shipping: 'none' })],
+      ['an outdated session', callbackToken, storedSession({ sessionId: 'sess_other' })],
+    ])('should reject %s', async (_, token, session) => {
+      setup(session);
+
+      await expect(handleExpressShippingCallback(body, paymentId, token)).rejects.toMatchObject({ statusCode: 404 });
+      expect(getShippingMethodsMatchingCartLocation).not.toHaveBeenCalled();
+    });
+
+    it('should reject an unknown payment', async () => {
+      (getPaymentById as jest.Mock).mockReturnValue(Promise.resolve(undefined));
+
+      await expect(handleExpressShippingCallback(body, paymentId, callbackToken)).rejects.toMatchObject({
+        statusCode: 404,
+      });
+    });
+
+    it.each([['payment-id'], [undefined], [['11111111-2222-4333-8444-555555555555']]])(
+      'should reject the payment id %p without a lookup',
+      async (invalidId) => {
+        await expect(handleExpressShippingCallback(body, invalidId, callbackToken)).rejects.toMatchObject({
+          statusCode: 404,
+        });
+        expect(getPaymentById).not.toHaveBeenCalled();
+      },
+    );
+  });
+});

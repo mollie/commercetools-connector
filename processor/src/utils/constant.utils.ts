@@ -41,6 +41,12 @@ export const CustomFields = {
       response: 'sctm_apple_pay_session_response',
     },
   },
+  express: {
+    session: {
+      request: 'sctm_express_session_request',
+      response: 'sctm_express_session_response',
+    },
+  },
   transactions: {
     defaultCustomTypeKey: 'sctm_transactions_custom_type',
     resourceTypeId: 'transaction',
@@ -145,6 +151,7 @@ export enum ConnectorActions {
   NoAction = 'noAction',
   GetApplePaySession = 'getApplePaySession',
   CapturePayment = 'capturePayment',
+  CreateExpressSession = 'createExpressSession',
 }
 
 export const ErrorMessages = {
@@ -166,3 +173,21 @@ export const MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM = 'mollie-surcharge-line-item';
 export const MOLLIE_SURCHARGE_LINE_DESCRIPTION = 'Total surcharge amount';
 
 export const MOLLIE_SHIPPING_LINE_DESCRIPTION = 'Shipping amount';
+
+export const EXPRESS_SHIPPING_OPTIONS_PATH = '/express/shipping-options';
+
+export const EXPRESS_LOG_PREFIX = 'SCTM - Express';
+
+export const EXPRESS_SHIPPING_REFERENCE_PREFIX = {
+  key: 'key:',
+  id: 'id:',
+};
+
+export const EXPRESS_SESSION_REF_METADATA_KEY = 'sessionRef';
+
+export const ExpressInterfaceInteractionTypes = {
+  stalePayment: 'expressStalePayment',
+  writeBackFailed: 'expressWriteBackFailed',
+  amountMismatch: 'expressAmountMismatch',
+  unreadableSession: 'expressUnreadableSession',
+} as const;

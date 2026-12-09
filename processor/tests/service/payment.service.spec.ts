@@ -50,7 +50,7 @@ import {
 } from '../../src/mollie/refund.mollie';
 import CustomError from '../../src/errors/custom.error';
 import { logger } from '../../src/utils/logger.utils';
-import { getPaymentByMolliePaymentId, updatePayment } from '../../src/commercetools/payment.commercetools';
+import { findPaymentsByMolliePaymentId, updatePayment } from '../../src/commercetools/payment.commercetools';
 import { getPaymentExtensionUrl } from '../../src/commercetools/extensions.commercetools';
 import { createCartUpdateActions, createMollieCreatePaymentParams } from '../../src/utils/map.utils';
 import { changeTransactionState } from '../../src/commercetools/action.commercetools';
@@ -58,6 +58,7 @@ import { makeCTMoney, shouldRefundStatusUpdate } from '../../src/utils/mollie.ut
 import { getCartFromPayment, updateCart } from '../../src/commercetools/cart.commercetools';
 import { calculateTotalSurchargeAmount } from '../../src/utils/app.utils';
 import { removeCartMollieCustomLineItem } from '../../src/service/cart.service';
+import { handleExpressPaymentWebhook } from '../../src/service/express.service';
 import {
   CreateCaptureParameters,
   MolliePayment,
@@ -76,8 +77,13 @@ jest.mock('../../src/commercetools/extensions.commercetools', () => ({
   getPaymentExtensionUrl: jest.fn(),
 }));
 
+jest.mock('./../../src/service/express.service', () => ({
+  handleExpressPaymentWebhook: jest.fn(),
+}));
+
 jest.mock('../../src/commercetools/payment.commercetools', () => ({
-  getPaymentByMolliePaymentId: jest.fn(),
+  findPaymentsByMolliePaymentId: jest.fn(),
+  getSinglePayment: jest.requireActual<any>('../../src/commercetools/payment.commercetools').getSinglePayment,
   updatePayment: jest.fn(),
 }));
 
@@ -2368,6 +2374,42 @@ describe('Test handlePaymentCancelRefund', () => {
 });
 
 describe('Test handlePaymentWebhook', () => {
+  it('should hand a payment without matching transaction to Express payment linking', async () => {
+    (getPaymentById as jest.Mock).mockReturnValue({ id: 'tr_express', status: 'paid' });
+    (findPaymentsByMolliePaymentId as jest.Mock).mockReturnValue([]);
+    (handleExpressPaymentWebhook as jest.Mock).mockReturnValueOnce(Promise.resolve(true));
+
+    const result = await handlePaymentWebhook('tr_express');
+
+    expect(result).toBe(true);
+    expect(findPaymentsByMolliePaymentId).toHaveBeenCalledWith('tr_express');
+    expect(handleExpressPaymentWebhook).toHaveBeenCalledWith({ id: 'tr_express', status: 'paid' });
+  });
+
+  it('should not use Express payment linking for a payment that is already linked', async () => {
+    (getPaymentById as jest.Mock).mockReturnValue({
+      id: 'tr_regular',
+      status: 'open',
+      amount: { currency: 'EUR', value: '0.01' },
+      metadata: { ctPaymentId: 'other-payment', sessionRef: 'forged' },
+    });
+    (findPaymentsByMolliePaymentId as jest.Mock).mockReturnValue([
+      { transactions: [{ interactionId: 'tr_regular', state: 'Initial' }] },
+    ]);
+
+    await handlePaymentWebhook('tr_regular');
+
+    expect(handleExpressPaymentWebhook).not.toHaveBeenCalled();
+  });
+
+  it('should reject a payment without matching transaction that is no Express payment', async () => {
+    (getPaymentById as jest.Mock).mockReturnValue({ id: 'tr_unknown', status: 'paid' });
+    (findPaymentsByMolliePaymentId as jest.Mock).mockReturnValue([]);
+    (handleExpressPaymentWebhook as jest.Mock).mockReturnValueOnce(Promise.resolve(undefined));
+
+    await expect(handlePaymentWebhook('tr_unknown')).rejects.toThrow('There is not any assigned payment');
+  });
+
   it('should handle with no action', async () => {
     const fakePaymentId = 'tr_XXXX';
     (getPaymentById as jest.Mock).mockReturnValue({
@@ -2378,14 +2420,16 @@ describe('Test handlePaymentWebhook', () => {
         value: '10.00',
       },
     });
-    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue({
-      transactions: [
-        {
-          interactionId: fakePaymentId,
-          state: 'Initial',
-        },
-      ],
-    });
+    (findPaymentsByMolliePaymentId as jest.Mock).mockReturnValue([
+      {
+        transactions: [
+          {
+            interactionId: fakePaymentId,
+            state: 'Initial',
+          },
+        ],
+      },
+    ]);
     await handlePaymentWebhook(fakePaymentId);
     expect(logger.debug).toBeCalledTimes(2);
     expect(logger.debug).toBeCalledWith(`SCTM - handlePaymentWebhook - paymentId:${fakePaymentId}`);
@@ -2407,7 +2451,7 @@ describe('Test handlePaymentWebhook', () => {
       id: 'payment-id',
       transactions: [],
     };
-    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue(ctPayment);
+    (findPaymentsByMolliePaymentId as jest.Mock).mockReturnValue([ctPayment]);
 
     (changeTransactionState as jest.Mock).mockReturnValueOnce({
       action: 'changeTransactionState',
@@ -2444,7 +2488,7 @@ describe('Test handlePaymentWebhook', () => {
       id: 'payment-id',
       transactions: [],
     };
-    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue(ctPayment);
+    (findPaymentsByMolliePaymentId as jest.Mock).mockReturnValue([ctPayment]);
     const result = await handlePaymentWebhook(fakePaymentId);
 
     expect(result).toBe(false);
@@ -2493,7 +2537,7 @@ describe('Test handlePaymentWebhook', () => {
         },
       ],
     };
-    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue(ctPayment);
+    (findPaymentsByMolliePaymentId as jest.Mock).mockReturnValue([ctPayment]);
     const result = await handlePaymentWebhook(fakePaymentId);
 
     expect(result).toBe(true);
@@ -2547,7 +2591,7 @@ describe('Test handlePaymentWebhook', () => {
     const ctPayment = {
       transactions: [],
     };
-    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue(ctPayment);
+    (findPaymentsByMolliePaymentId as jest.Mock).mockReturnValue([ctPayment]);
     (makeCTMoney as jest.Mock).mockReturnValueOnce({
       centAmount: 1000,
       currencyCode: 'EUR',
@@ -2582,7 +2626,7 @@ describe('Test handlePaymentWebhook', () => {
     const ctPayment = {
       transactions: [],
     };
-    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue(ctPayment);
+    (findPaymentsByMolliePaymentId as jest.Mock).mockReturnValue([ctPayment]);
     (makeCTMoney as jest.Mock).mockReturnValueOnce({
       centAmount: 1000,
       currencyCode: 'EUR',
@@ -2620,7 +2664,7 @@ describe('Test handlePaymentWebhook', () => {
         { id: 'refund', type: 'Refund', interactionId: 're_XXXX', state: 'Pending' },
       ],
     };
-    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue(ctPayment);
+    (findPaymentsByMolliePaymentId as jest.Mock).mockReturnValue([ctPayment]);
     (shouldRefundStatusUpdate as jest.Mock).mockReturnValueOnce(true);
     (changeTransactionState as jest.Mock).mockReturnValueOnce({
       action: 'changeTransactionState',
@@ -2659,7 +2703,7 @@ describe('Test handlePaymentWebhook', () => {
         },
       ],
     };
-    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue(ctPayment);
+    (findPaymentsByMolliePaymentId as jest.Mock).mockReturnValue([ctPayment]);
     (changeTransactionState as jest.Mock).mockReturnValueOnce({
       action: 'changeTransactionState',
       state: 'Success',

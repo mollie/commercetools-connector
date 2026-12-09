@@ -167,6 +167,25 @@ export const createPaymentWithCustomMethod = async (paymentParams: PaymentCreate
   }
 };
 
+/**
+ * Reads the line types and references of a payment directly, because mollie-api-typescript drops lines[].reference.
+ */
+export const getPaymentLineReferences = async (paymentId: string): Promise<{ type?: string; reference?: string }[]> => {
+  const response = await fetch(`https://api.mollie.com/v2/payments/${encodeURIComponent(paymentId)}`, {
+    method: 'GET',
+    headers: getMollieHeaders(),
+    signal: AbortSignal.timeout(MOLLIE_REQUEST_TIMEOUT_MS),
+  });
+
+  if (response.status !== 200) {
+    throw new CustomError(400, `SCTM - getPaymentLineReferences - Failed to get payment, status: ${response.status}`);
+  }
+
+  const data = (await response.json()) as { lines?: { type?: string; reference?: string }[] };
+
+  return (data.lines ?? []).map(({ type, reference }) => ({ type, reference }));
+};
+
 export const getAllPaymentMethods = async (options: AllMethodsListParams): Promise<MollieMethodList> => {
   try {
     const { count, embedded } = await initMollieClient().methods.all(options);
