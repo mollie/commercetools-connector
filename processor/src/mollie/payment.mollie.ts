@@ -169,6 +169,7 @@ export const createPaymentWithCustomMethod = async (paymentParams: PaymentCreate
 
 /**
  * Reads the line types and references of a payment directly, because mollie-api-typescript drops lines[].reference.
+ * TODO: Use getPaymentById once the SDK keeps lines[].reference.
  */
 export const getPaymentLineReferences = async (paymentId: string): Promise<{ type?: string; reference?: string }[]> => {
   const response = await fetch(`https://api.mollie.com/v2/payments/${encodeURIComponent(paymentId)}`, {

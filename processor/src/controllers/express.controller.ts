@@ -4,9 +4,6 @@ import { handleExpressShippingCallback } from '../service/express.service';
 import { logger } from '../utils/logger.utils';
 import { EXPRESS_LOG_PREFIX } from '../utils/constant.utils';
 
-/**
- * Shipping callback of Mollie Express sessions with dynamic shipping options.
- */
 export const shippingOptions = async (request: Request, response: Response, next: NextFunction) => {
   try {
     const result = await handleExpressShippingCallback(request.body, request.query.payment, request.query.ref);

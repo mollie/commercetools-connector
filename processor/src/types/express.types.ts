@@ -1,6 +1,11 @@
 import { Amount, SessionLineItem, SessionRequest } from 'mollie-api-typescript/models';
 
 export type ExpressShippingMode = 'none' | 'dynamic';
+/**
+ * `shared`: the shop's regular cart, never changed by the shipping callback.
+ * `dedicated`: a cart only for this Express checkout, the shipping callback writes the wallet address to it.
+ */
+export type ExpressCartMode = 'shared' | 'dedicated';
 export type ExpressRequiredCustomerDetail = 'email' | 'billing-address' | 'shipping-address';
 
 /**
@@ -14,6 +19,7 @@ export type ExpressSessionRequest = {
   metadata?: Record<string, unknown>;
   requiredCustomerDetails?: ExpressRequiredCustomerDetail[];
   shipping?: ExpressShippingMode;
+  cartMode?: ExpressCartMode;
 };
 
 /**
@@ -25,6 +31,7 @@ export type ExpressSessionResponse = {
   sessionRef: string;
   amount: Amount;
   shipping: ExpressShippingMode;
+  cartMode?: ExpressCartMode;
   createdAt: string;
   callbackTokenHash?: string;
 };
@@ -36,9 +43,6 @@ export type ExpressSessionMetadata = {
   [key: string]: unknown;
 };
 
-/**
- * Session request as the connector sends it: always with metadata, webhook URL and required customer details.
- */
 export type MollieSessionCreateParams = SessionRequest & {
   metadata: ExpressSessionMetadata;
   payment: { webhookUrl: string };

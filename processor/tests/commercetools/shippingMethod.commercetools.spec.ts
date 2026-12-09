@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { createApiRoot } from '../../src/client/create.client';
 import {
+  getShippingMethodsMatchingCart,
   getShippingMethodsMatchingCartLocation,
   getTaxCategoryById,
 } from '../../src/commercetools/shippingMethod.commercetools';
@@ -36,6 +37,20 @@ describe('Test shippingMethod.commercetools.ts', () => {
       await getShippingMethodsMatchingCartLocation('cart-id', 'DE');
 
       expect(get).toHaveBeenCalledWith({ queryArgs: { cartId: 'cart-id', country: 'DE' } });
+    });
+  });
+
+  describe('getShippingMethodsMatchingCart', () => {
+    it('should query by cart', async () => {
+      const get = jest
+        .fn()
+        .mockReturnValue({ execute: jest.fn().mockReturnValue({ body: { results: [{ id: 'sm-id' }] } }) });
+      (createApiRoot as jest.Mock).mockReturnValue({
+        shippingMethods: jest.fn().mockReturnValue({ matchingCart: jest.fn().mockReturnValue({ get }) }),
+      });
+
+      expect(await getShippingMethodsMatchingCart('cart-id')).toEqual([{ id: 'sm-id' }]);
+      expect(get).toHaveBeenCalledWith({ queryArgs: { cartId: 'cart-id' } });
     });
   });
 

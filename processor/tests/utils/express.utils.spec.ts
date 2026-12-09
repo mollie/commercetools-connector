@@ -82,6 +82,7 @@ describe('Test express.utils.ts', () => {
       [{ ...validRequest, redirectUrl: 'javascript:alert(1)' }, 'redirectUrl must be a valid URL'],
       [{ ...validRequest, lines: [] }, 'lines must be a non-empty array'],
       [{ ...validRequest, shipping: 'fixed' }, 'shipping must be "none" or "dynamic"'],
+      [{ ...validRequest, cartMode: 'copy' }, 'cartMode must be "shared" or "dedicated"'],
       [{ ...validRequest, requiredCustomerDetails: ['phone'] }, 'requiredCustomerDetails may only contain'],
     ])('should reject invalid requests', (request, message) => {
       expect(() => parseExpressSessionRequest(paymentWithRequest(request))).toThrow(message);

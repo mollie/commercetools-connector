@@ -80,6 +80,10 @@ export const parseExpressSessionRequest = (ctPayment: Payment): ExpressSessionRe
     fail('lines must be a non-empty array', ctPayment.id);
   }
 
+  if (request.cartMode !== undefined && request.cartMode !== 'shared' && request.cartMode !== 'dedicated') {
+    fail('cartMode must be "shared" or "dedicated"', ctPayment.id);
+  }
+
   if (request.shipping !== undefined && request.shipping !== 'none' && request.shipping !== 'dynamic') {
     fail('shipping must be "none" or "dynamic"', ctPayment.id);
   }
@@ -127,10 +131,6 @@ export const isValidCallbackToken = (token: unknown, expectedHash: string | unde
 
 export const isValidCTId = (id: unknown): id is string => typeof id === 'string' && CT_ID_PATTERN.test(id);
 
-/**
- * The commercetools payment id lets the callback load the payment by id before checking the token,
- * so an unauthenticated request costs one cheap lookup.
- */
 export const createShippingCallbackUrl = (extensionUrl: string, ctPaymentId: string, callbackToken: string): string => {
   const url = new URL(EXPRESS_SHIPPING_OPTIONS_PATH, new URL(extensionUrl).origin);
   url.searchParams.set('payment', ctPaymentId);
@@ -206,8 +206,7 @@ const mapMollieAddressToCTAddress = (address: MollieAddress, email?: string): Ba
 };
 
 /**
- * PayPal only sends the email in the billing address, Google Pay sends the full address.
- * Without a street in the billing address the shipping address is used instead.
+ * PayPal sends only the email as billing data, then the shipping address is used as billing address.
  */
 export const getExpressAddresses = (
   billingAddress?: MollieAddress,
@@ -267,8 +266,7 @@ export const isValidShippingCallbackRequest = (body: unknown): body is ShippingC
 };
 
 /**
- * Sum of line item and custom line item prices, without the Mollie surcharge line.
- * Compared with `freeAbove`, which the matching endpoints return but do not apply.
+ * Cart value for `freeAbove`, without the Mollie surcharge line.
  */
 export const getCartValueCentAmount = (cart: Cart): number => {
   const lineItems = cart.lineItems.reduce((sum, item) => sum + item.totalPrice.centAmount, 0);
@@ -292,18 +290,14 @@ const getLocalizedName = (shippingMethod: ShippingMethod, locale?: string): stri
   return shippingMethod.name;
 };
 
-/**
- * Returns the rate commercetools marked as matching (`isMatching`) in the cart currency.
- */
 export const getMatchingShippingRate = (shippingMethod: ShippingMethod, currency: string): ShippingRate | undefined =>
   shippingMethod.zoneRates
     .flatMap((zoneRate) => zoneRate.shippingRates)
     .find((shippingRate) => shippingRate.isMatching && shippingRate.price.currencyCode === currency);
 
 /**
- * Price of a matching rate before tax. commercetools marks the matching tier (`isMatching`) for the cart,
- * but returns the configured prices: the tier price and `freeAbove` are applied here.
- * Returns undefined for tiers priced by a function, which needs the cart score.
+ * commercetools marks the matching tier but returns configured prices, so tier price and `freeAbove` are applied
+ * here. Undefined for tiers priced by a function.
  */
 export const getShippingRateCentAmount = (rate: ShippingRate, cartValueCentAmount: number): number | undefined => {
   if (rate.freeAbove && cartValueCentAmount >= rate.freeAbove.centAmount) {
@@ -318,9 +312,6 @@ export const getShippingRateCentAmount = (rate: ShippingRate, cartValueCentAmoun
   return 'price' in tier && tier.price ? tier.price.centAmount : undefined;
 };
 
-/**
- * Tax rate commercetools uses for the shipping method: a rate for the state if there is one, else the country rate.
- */
 export const findShippingTaxRate = (taxCategory: TaxCategory, country: string, state?: string): TaxRate | undefined => {
   const countryRates = taxCategory.rates.filter((rate) => rate.country === country);
 
@@ -350,10 +341,6 @@ const roundHalf = (value: number, mode: RoundingMode): number => {
   return floor + 1;
 };
 
-/**
- * Gross price of a shipping rate. Prices of rates with `includedInPrice` are already gross;
- * otherwise the tax is added and rounded like the cart rounds taxes.
- */
 export const getGrossShippingCentAmount = (
   centAmount: number,
   taxRate: TaxRate,

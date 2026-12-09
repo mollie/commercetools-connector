@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
+  BaseAddress,
   Cart,
   CartUpdateAction,
   Extension,
@@ -13,6 +14,7 @@ import { PaymentResponse as MPayment, PaymentResponseStatus } from 'mollie-api-t
 import { ControllerResponseType } from '../types/controller.types';
 import { CTTransactionState, CTTransactionType, molliePaymentToCTStatusMap } from '../types/commercetools.types';
 import {
+  ExpressCartMode,
   ExpressSessionResponse,
   MollieAddress,
   ShippingCallbackOption,
@@ -51,6 +53,7 @@ import { getPaymentExtension } from '../commercetools/extensions.commercetools';
 import { getCartFromPayment, updateCart } from '../commercetools/cart.commercetools';
 import { getPaymentById as getCTPaymentById, updatePayment } from '../commercetools/payment.commercetools';
 import {
+  getShippingMethodsMatchingCart,
   getShippingMethodsMatchingCartLocation,
   getTaxCategoryById,
 } from '../commercetools/shippingMethod.commercetools';
@@ -70,8 +73,7 @@ const getExtensionUrl = async (): Promise<string> =>
   (((await getPaymentExtension()) as Extension)?.destination as HttpDestination).url;
 
 /**
- * Creates a Mollie session for Express Components from `sctm_express_session_request`.
- * Every call creates a new session with a new `sessionRef`, so a changed cart is handled by sending the request again.
+ * Every call creates a new session with a new `sessionRef`, so a changed cart sends the request again.
  */
 export const handleCreateExpressSession = async (ctPayment: Payment): Promise<ControllerResponseType> => {
   const request = parseExpressSessionRequest(ctPayment);
@@ -87,6 +89,7 @@ export const handleCreateExpressSession = async (ctPayment: Payment): Promise<Co
   }
 
   const shipping = request.shipping ?? 'none';
+  const cartMode = request.cartMode ?? 'shared';
 
   const extensionUrl = await getExtensionUrl();
   const cart = await getCartFromPayment(ctPayment.id);
@@ -113,6 +116,7 @@ export const handleCreateExpressSession = async (ctPayment: Payment): Promise<Co
     sessionRef,
     amount: session.amount ?? params.amount,
     shipping,
+    cartMode,
     createdAt,
     ...(callbackToken ? { callbackTokenHash: hashCallbackToken(callbackToken) } : {}),
   };
@@ -154,10 +158,7 @@ const hasFlag = (ctPayment: Payment, type: string, molliePaymentId: string): boo
       ),
   );
 
-/**
- * The SDK drops `reference` from payment lines, so the lines are read again from the API, only when the
- * payment has a shipping line.
- */
+// The SDK strips `reference` from payment lines, so they are read from the API directly.
 const getShippingFeeReference = async (molliePayment: MPayment): Promise<string | undefined> => {
   if (!(molliePayment.lines ?? []).some((line) => line.type === 'shipping_fee')) {
     return undefined;
@@ -191,7 +192,6 @@ const createCustomerDataActions = (cart: Cart, molliePayment: MPayment): CartUpd
   return actions;
 };
 
-// setShippingMethod applies the same rate the shipping callback priced, so cart and paid amount match.
 const createShippingMethodAction = async (molliePayment: MPayment): Promise<CartUpdateAction | undefined> => {
   const shippingMethod = parseShippingReference(await getShippingFeeReference(molliePayment));
 
@@ -201,8 +201,7 @@ const createShippingMethodAction = async (molliePayment: MPayment): Promise<Cart
 };
 
 /**
- * Retries once with the current version on a version conflict, e.g. when the shop changes the cart while the
- * webhook runs. Only used for set actions, which are safe to repeat on a newer cart version.
+ * Retries once on a version conflict. Only for set actions, which are safe to repeat on a newer version.
  */
 const updateCartWithRetry = async (cart: Cart, actions: CartUpdateAction[]): Promise<Cart> => {
   try {
@@ -231,10 +230,8 @@ const logWriteBackError = (ctPayment: Payment, step: string, error: any) =>
   );
 
 /**
- * Writes the wallet data to the cart in two updates: customer data first, then the shipping method.
- * The shipping method fails more often (multiple shipping mode, external tax mode, method no longer matching),
- * so it must not block email and addresses. Failures are flagged on the payment instead of failing the webhook,
- * the payment state must reach commercetools in any case.
+ * Two updates, so a rejected shipping method does not block email and addresses. Failures are flagged on the
+ * payment instead of thrown: the transaction must be booked in any case.
  */
 const writeBackToCart = async (ctPayment: Payment, molliePayment: MPayment): Promise<PaymentUpdateAction[]> => {
   const flags: PaymentUpdateAction[] = [];
@@ -304,9 +301,7 @@ const writeBackToCart = async (ctPayment: Payment, molliePayment: MPayment): Pro
 };
 
 /**
- * `open` maps to `Initial` for regular payments. An `Initial` Charge is the shop's signal to create a Mollie payment,
- * so the payment extension would try to create a second payment. Express payments already exist in Mollie,
- * so anything not final is booked as `Pending`; the regular webhook flow sets the final state later.
+ * An `Initial` Charge would make the extension create a second Mollie payment, so non-final states are `Pending`.
  */
 const getExpressTransactionState = (status: string): CTTransactionState => {
   const state = molliePaymentToCTStatusMap[status];
@@ -315,11 +310,9 @@ const getExpressTransactionState = (status: string): CTTransactionState => {
 };
 
 /**
- * Express payment linking: the first webhook of a payment created from an Express session. Such a payment has no
- * transaction with `interactionId = tr_...` yet, so it is linked through `metadata.ctPaymentId` and booked here.
- * Later webhooks find the transaction and take the regular flow.
+ * Express payment linking: books the first webhook of an Express payment, found through `metadata.ctPaymentId`.
  *
- * @returns `undefined` when the payment is not an unprocessed Express payment, so the regular webhook flow applies.
+ * @returns `undefined` when the regular webhook flow applies.
  */
 export const handleExpressPaymentWebhook = async (molliePayment: MPayment): Promise<boolean | undefined> => {
   const metadata = molliePayment.metadata;
@@ -419,8 +412,7 @@ const unsupported = (detail: string): ShippingCallbackResponse => ({
 });
 
 /**
- * Loads each tax category once per callback. Returns undefined when it cannot be read, for example
- * without the `view_tax_categories` scope.
+ * Loads each tax category once per callback; undefined if it cannot be read (no `view_tax_categories` scope).
  */
 const createTaxCategoryLoader = () => {
   const taxCategories = new Map<string, Promise<TaxCategory | undefined>>();
@@ -445,10 +437,54 @@ const createTaxCategoryLoader = () => {
   };
 };
 
+const createPartialShippingAddress = (
+  shippingAddress: ShippingCallbackRequest['shippingAddress'],
+  state: string | undefined,
+): BaseAddress => {
+  const address: BaseAddress = {
+    country: shippingAddress.country,
+    state,
+    region: state,
+    city: shippingAddress.city?.trim(),
+    postalCode: shippingAddress.postalCode?.trim(),
+  };
+
+  return Object.fromEntries(Object.entries(address).filter(([, value]) => !!value)) as BaseAddress;
+};
+
 /**
- * Prices a shipping method like the cart will after `setShippingMethod`: matching tier, `freeAbove`, and the
- * shipping tax when the cart calculates taxes itself (tax mode Platform) and the rate is net.
- * Methods without a price for the cart or without a tax rate for the address are not offered.
+ * `dedicated` writes the wallet address to the cart, so address predicates apply; `shared` leaves the cart unchanged.
+ * No retry without state: commercetools falls back to country-wide zones itself.
+ */
+const findShippingMethods = async (
+  cart: Cart,
+  cartMode: ExpressCartMode | undefined,
+  shippingAddress: ShippingCallbackRequest['shippingAddress'],
+  state: string | undefined,
+): Promise<{ cart: Cart; shippingMethods: ShippingMethod[] }> => {
+  if (cartMode === 'dedicated' && cart.cartState === 'Active') {
+    try {
+      const updatedCart = await updateCartWithRetry(cart, [
+        { action: 'setShippingAddress', address: createPartialShippingAddress(shippingAddress, state) },
+      ]);
+
+      return { cart: updatedCart, shippingMethods: await getShippingMethodsMatchingCart(updatedCart.id) };
+    } catch (error: any) {
+      logger.warn(
+        `${EXPRESS_LOG_PREFIX} - Dedicated cart ${cart.id} could not be updated, shipping methods matched without the address`,
+        { error: error?.message },
+      );
+    }
+  }
+
+  return {
+    cart,
+    shippingMethods: await getShippingMethodsMatchingCartLocation(cart.id, shippingAddress.country, state),
+  };
+};
+
+/**
+ * Prices a method like the cart will after `setShippingMethod`: matching tier, `freeAbove`, tax on net rates.
  */
 const getShippingOption = async (
   cart: Cart,
@@ -489,9 +525,7 @@ const getShippingOption = async (
 };
 
 /**
- * Shipping callback for dynamic shipping options. Read-only: the cart is not changed here, the selected
- * method is written back in the webhook. Mollie does not sign the callback, so the request must carry the
- * per-session token from the callback URL.
+ * Mollie does not sign the callback, so the per-session token in the callback URL authenticates it.
  */
 export const handleExpressShippingCallback = async (
   body: unknown,
@@ -518,12 +552,13 @@ export const handleExpressShippingCallback = async (
     throw new CustomError(404, `${EXPRESS_LOG_PREFIX} - Unknown session`);
   }
 
-  const cart = await getCartFromPayment(ctPayment.id);
   const state = shippingAddress.region?.trim() || undefined;
-
-  // No retry without state: commercetools already falls back to country-wide zones for states without a zone,
-  // and the cart gets the same state in the webhook, so other methods would be rejected there.
-  const shippingMethods = await getShippingMethodsMatchingCartLocation(cart.id, shippingAddress.country, state);
+  const { cart, shippingMethods } = await findShippingMethods(
+    await getCartFromPayment(ctPayment.id),
+    session.cartMode,
+    shippingAddress,
+    state,
+  );
 
   const loadTaxCategory = createTaxCategoryLoader();
   const options = (

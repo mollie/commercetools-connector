@@ -14,6 +14,21 @@ Express Components let the shopper pay with a wallet (PayPal, Google Pay, Apple 
 6. After the wallet payment Mollie redirects the shopper to `redirectUrl` and calls the connector webhook. The redirect can arrive before the webhook, so show a pending state until the payment has a transaction with `interactionId` = Mollie payment id.
 7. Create the order from the cart once the transaction is `Success`.
 
+**Integration steps with a dedicated cart**
+
+With `cartMode: "dedicated"` the shipping callback writes the wallet address to the cart (see Dynamic shipping), so Express runs on its own cart instead of the shopper's regular cart. The steps above change as follows:
+
+1. Create the Express cart before mounting the component, because the component needs the session token:
+   - Cart page: [replicate](https://docs.commercetools.com/api/projects/carts#replicate-cart) the regular cart (`POST /carts/replicate`). The replica gets line items, customer, discount codes and current prices, but no shipping or payment information.
+   - Product page: create a new cart with the product.
+2. Shorten the retention of the Express cart with `setDeleteDaysAfterLastModification`, for example to 1 day. A replica takes over the value of the regular cart, and Express carts of cancelled checkouts are never ordered.
+3. Create the payment with `amountPlanned` = Express cart total without shipping and attach it to the Express cart. Set `sctm_express_session_request` with `shipping: "dynamic"` and `cartMode: "dedicated"`; `lines` come from the Express cart.
+4. When the regular cart changes, create a new Express cart and a new payment, then request a new session. The old Express cart is left to its retention.
+5. After the transaction is `Success`, create the order from the Express cart. For Express from the cart page, empty or delete the regular cart; from a product page, leave it untouched.
+6. When the shopper cancels, nothing needs to be reset: the regular cart was not changed.
+
+The Express cart keeps the customer of the regular cart. A storefront that loads the cart with [Get active Cart](https://docs.commercetools.com/api/projects/me-carts#get-active-cart) gets the most recently modified cart of the customer, which can be the Express cart. Keep the id of the regular cart in the storefront session instead.
+
 **Parameters of `sctm_express_session_request`**
 
 | **Name**                | **Required** | **Note**                                                                                               |
@@ -22,6 +37,7 @@ Express Components let the shopper pay with a wallet (PayPal, Google Pay, Apple 
 | redirectUrl             | √            | Mollie `redirectUrl`                                                                                   |
 | lines                   | √            | Mollie order lines, the sum must equal `amountPlanned`                                                 |
 | shipping                |              | `none` (default) or `dynamic`. With `none` the shop includes shipping in `lines` (type `shipping_fee`) |
+| cartMode                |              | `shared` (default) or `dedicated`, see Dynamic shipping                                                |
 | requiredCustomerDetails |              | Subset of `email`, `billing-address`, `shipping-address`. Default: all three                           |
 | locale                  |              | Mollie `locale`                                                                                        |
 | metadata                |              | Added to the session metadata. `ctPaymentId`, `ctCartId` and `sessionRef` are set by the connector     |
@@ -62,15 +78,22 @@ _Response in `sctm_express_session_response`_
 
 **Dynamic shipping**
 
-With `shipping: "dynamic"` Mollie calls `POST <connector URL>/express/shipping-options` whenever the shopper changes the address in the wallet. The connector answers with the shipping methods commercetools returns for the cart and the country (and region as `state`, if given) via [Get ShippingMethods for a Cart and Location](https://docs.commercetools.com/api/projects/shippingMethods#get-shippingmethods-for-a-cart-and-location). The cart is not changed:
+With `shipping: "dynamic"` Mollie calls `POST <connector URL>/express/shipping-options` whenever the shopper changes the address in the wallet. The connector answers with the shipping methods commercetools returns for the cart and the country (and region as `state`, if given) via [Get ShippingMethods for a Cart and Location](https://docs.commercetools.com/api/projects/shippingMethods#get-shippingmethods-for-a-cart-and-location).
 
-- Shipping method predicates are evaluated against the cart. Predicates on the shipping address see the address stored on the cart, not the wallet address, so such methods are offered only if they match the cart's current address.
+`cartMode` decides whether the callback may change the cart:
+
+- `shared` (default): the payment belongs to the shop's regular cart. The callback does not change the cart.
+- `dedicated`: the payment belongs to a cart created only for this Express checkout (see Integration steps with a dedicated cart). The callback writes the wallet's partial address (country, region as `state`, city, postal code) as shipping address and uses [Get ShippingMethods for a Cart](https://docs.commercetools.com/api/projects/shippingMethods#get-shippingmethods-for-a-cart), so predicates on the shipping address apply too. If the cart cannot be updated, the callback falls back to the `shared` lookup.
+
+In both modes:
+
+- Shipping method predicates are evaluated against the cart. With `shared`, predicates on the shipping address see the address stored on the cart, not the wallet address, so such methods are offered only if they match the cart's current address.
 - A zone location with a state matches only if the wallet region equals the state exactly (case-sensitive), for example `CO` does not match `Colorado`. Otherwise commercetools uses the zone without state for the country. The cart gets the same value as `state` after payment.
 - The matching tier (`CartValue`, `CartScore`, `CartClassification`) and `freeAbove` are applied. Methods whose matching tier uses a price function are not offered.
 - With tax mode `Platform`, the shipping tax is added to net rates using the method's tax category for the wallet's country and region. Methods without a tax rate for the country are not offered. With other tax modes the configured price is used.
 - The option reference is `key:<shipping method key>`, or `id:<shipping method id>` without key.
 
-The callback URL carries the commercetools payment id and a random token per session; the connector stores only the token's hash. The callback does not change the cart.
+The callback URL carries the commercetools payment id and a random token per session; the connector stores only the token's hash.
 
 **After payment**
 
