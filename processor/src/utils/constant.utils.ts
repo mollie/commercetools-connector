@@ -1,5 +1,5 @@
 import { version as PACKAGE_VERSION } from '../../package.json';
-import { PaymentMethod } from '@mollie/api-client';
+import { MethodResponse } from 'mollie-api-typescript/models';
 
 export const LIBRARY_NAME = 'ShopmacherCommercetoolsMollieConnector';
 
@@ -9,7 +9,10 @@ export const MOLLIE_AGENT_INFO = 'uap/NJTCs6RvSnqbvawh';
 
 export const VERSION_STRING = `${LIBRARY_NAME}/${LIBRARY_VERSION}`;
 
-export const MOLLIE_VERSION_STRINGS = [VERSION_STRING, MOLLIE_AGENT_INFO];
+export const MOLLIE_USER_AGENT = `${VERSION_STRING} ${MOLLIE_AGENT_INFO}`;
+
+// Stays below PAYMENT_EXTENSION_TIMEOUT_MS
+export const MOLLIE_REQUEST_TIMEOUT_MS = 8000;
 
 export const CustomFields = {
   payment: {
@@ -131,6 +134,13 @@ export const CustomFields = {
       },
     },
   },
+  paymentLink: {
+    id: 'sctm_payment_link_id',
+    url: 'sctm_payment_link_url',
+    expiresAt: 'sctm_payment_link_expires_at',
+    error: 'sctm_payment_link_error',
+    recreate: 'sctm_payment_link_recreate',
+  },
 };
 
 export enum ConnectorActions {
@@ -142,13 +152,14 @@ export enum ConnectorActions {
   NoAction = 'noAction',
   GetApplePaySession = 'getApplePaySession',
   CapturePayment = 'capturePayment',
+  RecreatePaymentLink = 'recreatePaymentLink',
 }
 
 export const ErrorMessages = {
   paymentObjectNotFound: 'Object ctPayment not found',
 };
 
-export const PAY_LATER_ENUMS = [PaymentMethod.klarnapaylater, PaymentMethod.klarnasliceit];
+export const PAY_LATER_ENUMS: string[] = [MethodResponse.Klarnapaylater, MethodResponse.Klarnasliceit];
 
 export const CancelStatusText = 'Cancelled from shop side';
 
@@ -158,8 +169,16 @@ export const DEFAULT_DUE_DATE = 14;
 
 export const CUSTOM_OBJECT_CONTAINER_NAME = 'sctm-app-methods';
 
+export const SETTINGS_CONTAINER_NAME = 'sctm-app-settings';
+
+export const PAYMENT_LINK_SETTINGS_KEY = 'payment-link';
+
+export const DEFAULT_PAYMENT_LINK_SETTINGS = { validityDays: 30 };
+
 export const MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM = 'mollie-surcharge-line-item';
 
 export const MOLLIE_SURCHARGE_LINE_DESCRIPTION = 'Total surcharge amount';
 
 export const MOLLIE_SHIPPING_LINE_DESCRIPTION = 'Shipping amount';
+
+export const MOLLIE_DISCOUNT_LINE_DESCRIPTION = 'Discount';

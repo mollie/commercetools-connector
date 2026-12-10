@@ -9,6 +9,7 @@ import {
   handlePaymentCancelRefund,
   handleCapturePayment,
 } from '../service/payment.service';
+import { handleRecreatePaymentLink } from '../service/paymentLink.service';
 import { PaymentReference, Payment } from '@commercetools/platform-sdk';
 import { ConnectorActions } from '../utils/constant.utils';
 import { validateCommerceToolsPaymentPayload } from '../validators/payment.validators';
@@ -27,7 +28,10 @@ export const paymentController = async (
   resource: PaymentReference,
 ): Promise<ControllerResponseType> => {
   const ctPayment: Payment = JSON.parse(JSON.stringify(resource)).obj;
-  logger.debug('SCTM - payment processing - paymentController - ctPayment', ctPayment);
+  logger.debug('SCTM - payment processing - paymentController - ctPayment', {
+    commerceToolsPaymentId: ctPayment?.id,
+    version: ctPayment?.version,
+  });
 
   const paymentAction = determinePaymentAction(ctPayment);
 
@@ -64,6 +68,9 @@ export const paymentController = async (
     case ConnectorActions.CapturePayment:
       logger.debug('SCTM - payment processing - paymentController - capturePayment');
       return await handleCapturePayment(ctPayment);
+    case ConnectorActions.RecreatePaymentLink:
+      logger.debug('SCTM - payment processing - paymentController - recreatePaymentLink');
+      return await handleRecreatePaymentLink(ctPayment);
     default:
       logger.debug('SCTM - payment processing - paymentController - No payment actions matched');
       throw new SkipError('No payment actions matched');

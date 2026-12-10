@@ -1,9 +1,10 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import '@testing-library/jest-dom/extend-expect';
+import '@testing-library/jest-dom';
 import AvailabilityDetails from './details';
 import { TMethodObjectValueFormValues } from '../../../types';
 import { IntlProvider } from 'react-intl';
+import { MemoryRouter } from 'react-router';
 
 jest.mock('../../../hooks/use-custom-objects-connector', () => ({
   useCustomObjectDetailsUpdater: jest.fn(),
@@ -66,18 +67,20 @@ const initialValues: TMethodObjectValueFormValues = {
 
 const renderComponent = (props = {}) => {
   return render(
-    <IntlProvider locale="en">
-      <AvailabilityDetails
-        method={{
-          id: 'creditcard',
-          container: 'availability',
-          key: 'creditcard',
-          value: initialValues as unknown as string,
-        }}
-        formModalState={{ isModalOpen: true, closeModal: jest.fn() }}
-        {...props}
-      />
-    </IntlProvider>
+    <MemoryRouter>
+      <IntlProvider locale="en">
+        <AvailabilityDetails
+          method={{
+            id: 'creditcard',
+            container: 'availability',
+            key: 'creditcard',
+            value: initialValues as unknown as string,
+          }}
+          formModalState={{ isModalOpen: true, closeModal: jest.fn() }}
+          {...props}
+        />
+      </IntlProvider>
+    </MemoryRouter>
   );
 };
 
@@ -86,11 +89,11 @@ describe('AvailabilityDetails', () => {
     jest.clearAllMocks();
   });
 
-  test('renders form fields correctly', () => {
+  test('renders form fields correctly', async () => {
     renderComponent();
 
     expect(
-      screen.getByTestId('availability-revert-button')
+      await screen.findByTestId('availability-revert-button')
     ).toBeInTheDocument();
     expect(screen.getByTestId('availability-save-button')).toBeInTheDocument();
     expect(

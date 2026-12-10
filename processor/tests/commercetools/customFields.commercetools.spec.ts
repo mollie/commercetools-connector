@@ -135,6 +135,59 @@ describe('Test customFields.commercetools.ts', () => {
     });
   });
 
+  it('CustomFields.paymentLink should hold the payment link field names', () => {
+    expect(CustomFields.paymentLink).toEqual({
+      id: 'sctm_payment_link_id',
+      url: 'sctm_payment_link_url',
+      expiresAt: 'sctm_payment_link_expires_at',
+      error: 'sctm_payment_link_error',
+      recreate: 'sctm_payment_link_recreate',
+    });
+  });
+
+  it('createCustomPaymentType should create the payment link fields with EN and DE labels', async () => {
+    const { typesPostMock } = setupMocks(null);
+
+    await createCustomPaymentType();
+
+    const fieldDefinitions = (typesPostMock.mock.calls[0][0] as { body: { fieldDefinitions: FieldDefinition[] } }).body
+      .fieldDefinitions;
+    const linkFields = fieldDefinitions.filter((field) =>
+      (Object.values(CustomFields.paymentLink) as string[]).includes(field.name),
+    );
+
+    expect(linkFields.map((field) => [field.name, field.type.name])).toEqual([
+      [CustomFields.paymentLink.id, 'String'],
+      [CustomFields.paymentLink.url, 'String'],
+      [CustomFields.paymentLink.expiresAt, 'DateTime'],
+      [CustomFields.paymentLink.error, 'String'],
+      [CustomFields.paymentLink.recreate, 'Boolean'],
+    ]);
+    linkFields.forEach((field) => {
+      expect(field.required).toBe(false);
+      expect(field.label.en).toEqual(expect.any(String));
+      expect(field.label.de).toEqual(expect.any(String));
+    });
+  });
+
+  it('createCustomPaymentType should add the payment link fields to an existing type', async () => {
+    const { withKeyPostMock } = setupMocks([mockType]);
+
+    await createCustomPaymentType();
+
+    expect(withKeyPostMock).toHaveBeenCalledWith({
+      body: {
+        version: 1,
+        actions: expect.arrayContaining(
+          Object.values(CustomFields.paymentLink).map((name) => ({
+            action: 'addFieldDefinition',
+            fieldDefinition: expect.objectContaining({ name }),
+          })),
+        ),
+      },
+    });
+  });
+
   it('createCustomPaymentType should not add fields when all already exist', async () => {
     const typeWithAllFields: Type = {
       ...mockType,
@@ -181,6 +234,12 @@ describe('Test customFields.commercetools.ts', () => {
           required: false,
           inputHint: 'MultiLine',
         },
+        ...Object.values(CustomFields.paymentLink).map((name) => ({
+          name,
+          label: { en: name, de: name },
+          type: { name: 'String' as const },
+          required: false,
+        })),
       ],
     };
 

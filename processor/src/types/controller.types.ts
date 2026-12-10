@@ -13,4 +13,5 @@ export type DeterminePaymentActionType =
   | 'cancelRefund'
   | 'noAction'
   | 'getApplePaySession'
-  | 'capturePayment';
+  | 'capturePayment'
+  | 'recreatePaymentLink';

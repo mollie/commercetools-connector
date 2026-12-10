@@ -1,15 +1,35 @@
 import {
   CustomFields,
+  MOLLIE_DISCOUNT_LINE_DESCRIPTION,
   MOLLIE_SHIPPING_LINE_DESCRIPTION,
   MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM,
   MOLLIE_SURCHARGE_LINE_DESCRIPTION,
 } from './constant.utils';
 import { logger } from './logger.utils';
-import { calculateDueDate, makeMollieAmount } from './mollie.utils';
-import { CustomPaymentMethod, ParsedMethodsRequestType } from '../types/mollie.types';
-import { Cart, CartUpdateAction, Payment, TaxCategoryResourceIdentifier } from '@commercetools/platform-sdk';
+import { toErrorLog } from './error.utils';
+import { calculateDueDate, convertCTToMollieAmountValue, makeMollieAmount } from './mollie.utils';
+import {
+  CustomPaymentMethod,
+  MethodsListParams,
+  ParsedMethodsRequestType,
+  PaymentCreateParams,
+  PaymentLinkInput,
+  PaymentLinkSource,
+} from '../types/mollie.types';
+import {
+  BaseAddress,
+  Cart,
+  CartUpdateAction,
+  CentPrecisionMoney,
+  LocalizedString,
+  Payment,
+  TaxCategoryResourceIdentifier,
+  TaxRate,
+  TypedMoney,
+} from '@commercetools/platform-sdk';
 import CustomError from '../errors/custom.error';
-import { MethodsListParams, PaymentCreateParams, PaymentMethod } from '@mollie/api-client';
+import { MethodEnum } from 'mollie-api-typescript/models';
+import { CreatePaymentLinkRequest } from 'mollie-api-typescript/models/operations';
 import { convertCentToEUR, parseStringToJsonObject, removeEmptyProperties } from './app.utils';
 import { addCustomLineItem, removeCustomLineItem } from '../commercetools/action.commercetools';
 
@@ -69,7 +89,7 @@ export const mapCommercetoolsPaymentCustomFieldsToMollieListParams = async (
       `SCTM - PARSING ERROR - field {custom.fields.sctm_payment_methods_request}, CommerceTools Payment ID: ${ctPayment.id}`,
       {
         commerceToolsPaymentId: ctPayment.id,
-        error,
+        error: toErrorLog(error),
       },
     );
     throw new CustomError(400, 'SCTM - PARSING ERROR - field {custom.fields.sctm_payment_methods_request}');
@@ -101,7 +121,7 @@ const createWebhookUrl = (extensionUrl: string): string => {
 };
 
 const buildBillingAddress = (method: string, paymentRequest: any): Record<string, any> => {
-  const needsEmailInBillingAddress = method === CustomPaymentMethod.blik || method === PaymentMethod.przelewy24;
+  const needsEmailInBillingAddress = method === CustomPaymentMethod.blik || method === MethodEnum.Przelewy24;
   const hasEmailInRequest = paymentRequest.billingEmail && !paymentRequest.billingAddress?.email;
 
   if (needsEmailInBillingAddress && hasEmailInRequest) {
@@ -115,30 +135,30 @@ const buildBillingAddress = (method: string, paymentRequest: any): Record<string
 };
 
 const getSpecificPaymentParams = (
-  method: PaymentMethod | CustomPaymentMethod,
+  method: MethodEnum | CustomPaymentMethod,
   paymentRequest: any,
   banktransferDueDate: string,
 ) => {
   switch (method) {
-    case PaymentMethod.applepay:
+    case MethodEnum.Applepay:
       return paymentRequest.applePayPaymentToken
         ? { applePayPaymentToken: JSON.stringify(paymentRequest.applePayPaymentToken) }
         : {};
-    case PaymentMethod.banktransfer:
+    case MethodEnum.Banktransfer:
       return {
         dueDate: calculateDueDate(banktransferDueDate),
       };
-    case PaymentMethod.paypal:
+    case MethodEnum.Paypal:
       return {
         sessionId: paymentRequest.sessionId ?? '',
         digitalGoods: paymentRequest.digitalGoods ?? '',
       };
-    case PaymentMethod.giftcard:
+    case MethodEnum.Giftcard:
       return {
         voucherNumber: paymentRequest.voucherNumber ?? '',
         voucherPin: paymentRequest.voucherPin ?? '',
       };
-    case PaymentMethod.creditcard:
+    case MethodEnum.Creditcard:
       return { cardToken: paymentRequest.cardToken ?? '' };
     default:
       return {};
@@ -210,7 +230,7 @@ export const createMollieCreatePaymentParams = (
     billingAddress: method ? buildBillingAddress(method, paymentRequest) : {},
     shippingAddress: paymentRequest.shippingAddress ?? {},
     locale: paymentRequest.locale ?? null,
-    method: method as PaymentMethod,
+    method: method as MethodEnum,
     issuer: issuer ?? '',
     restrictPaymentMethodsToCountry: paymentRequest.restrictPaymentMethodsToCountry ?? null,
     metadata: paymentRequest.metadata ?? null,
@@ -218,10 +238,163 @@ export const createMollieCreatePaymentParams = (
     include: paymentRequest.include ?? '',
     captureMode: paymentRequest.captureMode ?? '',
     lines: mollieLines,
-    ...getSpecificPaymentParams(method as PaymentMethod, paymentRequest, banktransferDueDate ?? ''),
+    ...getSpecificPaymentParams(method as MethodEnum, paymentRequest, banktransferDueDate ?? ''),
   };
 
   return removeEmptyProperties(createPaymentParams) as PaymentCreateParams;
+};
+
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
+
+export const createPaymentLinkWebhookUrl = (extensionUrl: string, ctPaymentId: string): string => {
+  const url = new URL(createWebhookUrl(extensionUrl));
+  url.searchParams.set('ctPaymentId', ctPaymentId);
+
+  return url.toString();
+};
+
+export const createPaymentLinkIdempotencyKey = (ctPaymentId: string, idempotencySource: string): string =>
+  `${ctPaymentId}_${idempotencySource}`;
+
+export const createMolliePaymentLinkParams = (input: PaymentLinkInput): CreatePaymentLinkRequest => {
+  const { source, settings } = input;
+  const requestBody = {
+    amount: source.amount,
+    description: source.description,
+    reusable: false,
+    expiresAt: new Date(Date.now() + settings.validityDays * DAY_IN_MS).toISOString(),
+    redirectUrl: settings.redirectUrl,
+    webhookUrl: createPaymentLinkWebhookUrl(input.extensionUrl, input.ctPaymentId),
+    lines: source.lines,
+    billingAddress: source.billingAddress,
+    shippingAddress: source.shippingAddress,
+  };
+
+  return {
+    idempotencyKey: createPaymentLinkIdempotencyKey(input.ctPaymentId, input.idempotencySource),
+    requestBody: removeEmptyProperties(requestBody),
+  } as CreatePaymentLinkRequest;
+};
+
+const isSurchargeLine = (line: unknown): boolean =>
+  (line as { description?: string }).description === MOLLIE_SURCHARGE_LINE_DESCRIPTION;
+
+export const removeSurchargeFromLinkSource = (
+  source: PaymentLinkSource,
+  amountPlanned: CentPrecisionMoney,
+): PaymentLinkSource => ({
+  ...source,
+  amount: makeMollieAmount(amountPlanned),
+  lines: source.lines?.filter((line) => !isSurchargeLine(line)),
+});
+
+type CartLine = {
+  type?: string;
+  description: string;
+  quantity: number;
+  total: TypedMoney;
+  taxRate?: TaxRate;
+  sku?: string;
+};
+
+const toMollieAmount = (money: TypedMoney, centAmount: number) => ({
+  currency: money.currencyCode,
+  value: convertCTToMollieAmountValue(centAmount, money.fractionDigits),
+});
+
+const localizedName = (name: LocalizedString, locale?: string): string =>
+  (locale && name[locale]) || Object.values(name)[0];
+
+const grossTotal = (item: { totalPrice: TypedMoney; taxedPrice?: { totalGross: TypedMoney } }): TypedMoney =>
+  item.taxedPrice?.totalGross ?? item.totalPrice;
+
+const collectCartLines = (cart: Cart): CartLine[] => {
+  const lines: CartLine[] = [
+    ...cart.lineItems.map((item) => ({
+      description: localizedName(item.name, cart.locale),
+      quantity: item.quantity,
+      total: grossTotal(item),
+      taxRate: item.taxRate,
+      sku: item.variant?.sku,
+    })),
+    ...cart.customLineItems
+      .filter((item) => item.key !== MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM)
+      .map((item) => ({
+        description: localizedName(item.name, cart.locale),
+        quantity: item.quantity,
+        total: grossTotal(item),
+        taxRate: item.taxRate,
+      })),
+  ];
+
+  const shipping = cart.shippingInfo;
+  if (shipping) {
+    lines.push({
+      type: 'shipping_fee',
+      description: MOLLIE_SHIPPING_LINE_DESCRIPTION,
+      quantity: 1,
+      total: shipping.taxedPrice?.totalGross ?? shipping.discountedPrice?.value ?? shipping.price,
+      taxRate: shipping.taxRate,
+    });
+  }
+
+  const discount = cart.discountOnTotalPrice;
+  if (discount) {
+    const amount = discount.discountedGrossAmount ?? discount.discountedAmount;
+    lines.push({
+      type: 'discount',
+      description: MOLLIE_DISCOUNT_LINE_DESCRIPTION,
+      quantity: 1,
+      total: { ...amount, centAmount: -amount.centAmount },
+    });
+  }
+
+  return lines;
+};
+
+const toMollieLine = ({ type, description, quantity, total, taxRate, sku }: CartLine): object => {
+  const unitCents = Math.ceil(total.centAmount / quantity);
+  const discountCents = unitCents * quantity - total.centAmount;
+  const vatCents = taxRate && Math.round((total.centAmount * taxRate.amount) / (1 + taxRate.amount));
+
+  return removeEmptyProperties({
+    type,
+    description,
+    quantity,
+    unitPrice: toMollieAmount(total, unitCents),
+    discountAmount: discountCents ? toMollieAmount(total, discountCents) : undefined,
+    totalAmount: toMollieAmount(total, total.centAmount),
+    vatRate: taxRate ? (taxRate.amount * 100).toFixed(2) : undefined,
+    vatAmount: vatCents === undefined ? undefined : toMollieAmount(total, vatCents),
+    sku,
+  });
+};
+
+export const createMollieLinesFromCart = (cart: Cart, amountPlanned: CentPrecisionMoney): object[] | undefined => {
+  const lines = collectCartLines(cart);
+  const linesTotal = lines.reduce((sum, line) => sum + line.total.centAmount, 0);
+
+  return linesTotal === amountPlanned.centAmount ? lines.map(toMollieLine) : undefined;
+};
+
+export const createMollieAddressFromCart = (address?: BaseAddress, fallbackEmail?: string): object | undefined => {
+  if (!address) {
+    return undefined;
+  }
+
+  return removeEmptyProperties({
+    givenName: address.firstName,
+    familyName: address.lastName,
+    organizationName: address.company,
+    streetAndNumber: [address.streetName, address.streetNumber].filter(Boolean).join(' '),
+    streetAdditionalInfo: address.additionalStreetInfo,
+    postalCode: address.postalCode,
+    city: address.city,
+    region: address.region ?? address.state,
+    country: address.country,
+    phone: address.phone ?? address.mobile,
+    email: address.email ?? fallbackEmail,
+  });
 };
 
 export const createCartUpdateActions = (

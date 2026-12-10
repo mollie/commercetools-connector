@@ -12,6 +12,7 @@ import {
   setTransactionCustomType,
 } from '../../src/commercetools/action.commercetools';
 import { CTTransactionState, CreateInterfaceInteractionParams } from '../../src/types/commercetools.types';
+import { randomUUID } from 'node:crypto';
 
 const mockDate = new Date().toISOString();
 jest.mock('../../src/utils/app.utils', () => ({
@@ -19,9 +20,18 @@ jest.mock('../../src/utils/app.utils', () => ({
 }));
 
 const uuid = '5c8b0375-305a-4f19-ae8e-07806b101999';
-jest.mock('uuid', () => ({
-  v4: () => uuid,
+jest.mock('node:crypto', () => ({
+  ...jest.requireActual<typeof import('node:crypto')>('node:crypto'),
+  randomUUID: jest.fn(() => uuid),
 }));
+
+const UUID_V4_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+const interactionParamsWithoutId: CreateInterfaceInteractionParams = {
+  sctm_action_type: ConnectorActions.CreatePayment,
+  sctm_request: '{}',
+  sctm_response: '{}',
+};
 
 describe('Test actions.utils.ts', () => {
   test.each([
@@ -84,6 +94,29 @@ describe('Test actions.utils.ts', () => {
         sctm_response: params.sctm_response,
       },
     });
+  });
+
+  test('should generate the interface interaction id with randomUUID when sctm_id is missing', () => {
+    const actual = addInterfaceInteraction(interactionParamsWithoutId);
+
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    expect(actual.fields.sctm_id).toBe(uuid);
+  });
+
+  test('should keep the given sctm_id without generating a new one', () => {
+    const actual = addInterfaceInteraction({ ...interactionParamsWithoutId, sctm_id: '123456789' });
+
+    expect(randomUUID).not.toHaveBeenCalled();
+    expect(actual.fields.sctm_id).toBe('123456789');
+  });
+
+  test('should generate a v4 UUID as interface interaction id', () => {
+    const { randomUUID: actualRandomUUID } = jest.requireActual<typeof import('node:crypto')>('node:crypto');
+    jest.mocked(randomUUID).mockImplementationOnce(actualRandomUUID);
+
+    const actual = addInterfaceInteraction(interactionParamsWithoutId);
+
+    expect(actual.fields.sctm_id).toMatch(UUID_V4_PATTERN);
   });
 
   test('should able to return the correct changeTransactionInteractionId action', () => {

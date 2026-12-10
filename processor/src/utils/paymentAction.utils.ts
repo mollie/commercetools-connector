@@ -1,10 +1,9 @@
 import { DeterminePaymentActionType } from '../types/controller.types';
 import { logger } from './logger.utils';
-import { Payment } from '@commercetools/platform-sdk';
+import { Payment, Transaction } from '@commercetools/platform-sdk';
 import { CustomFields, ConnectorActions, ErrorMessages } from './constant.utils';
 import { CTTransactionState, CTTransactionType, TransactionGroups } from '../types/commercetools.types';
 import CustomError from '../errors/custom.error';
-import { Transaction } from '@commercetools/platform-sdk/dist/declarations/src/generated/models/payment';
 
 const isMarkedForCapture = (transaction: Transaction): boolean => {
   return !!transaction.custom?.fields?.[CustomFields.transactions.fields.shouldCapturePayment.name];
@@ -167,6 +166,9 @@ const shouldGetApplePaySession = (ctPayment: Payment): boolean => {
   return !!applePayRequest && applePayRequest.length > 0;
 };
 
+const shouldRecreatePaymentLink = (ctPayment: Payment): boolean =>
+  ctPayment.custom?.fields?.[CustomFields.paymentLink.recreate] === true;
+
 export const determinePaymentAction = (ctPayment?: Payment): DeterminePaymentActionType => {
   if (!ctPayment) {
     logger.error(ErrorMessages.paymentObjectNotFound);
@@ -179,6 +181,10 @@ export const determinePaymentAction = (ctPayment?: Payment): DeterminePaymentAct
 
   if (shouldGetApplePaySession(ctPayment)) {
     return ConnectorActions.GetApplePaySession;
+  }
+
+  if (shouldRecreatePaymentLink(ctPayment)) {
+    return ConnectorActions.RecreatePaymentLink;
   }
 
   const groups = getTransactionGroups(ctPayment.transactions);

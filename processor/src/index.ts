@@ -14,10 +14,13 @@ import { logger } from './utils/logger.utils';
 
 import { readConfiguration } from './utils/config.utils';
 import { errorMiddleware } from './middleware/error.middleware';
-import { createSessionMiddleware } from '@commercetools-backend/express';
 
 // Read env variables
-readConfiguration();
+const configuration = readConfiguration();
+
+if (configuration.commerceTools.authMode === '0') {
+  logger.warn('AUTHENTICATION_MODE is deprecated and ignored. Authentication is always on.');
+}
 
 const PORT = 8080;
 
@@ -36,13 +39,6 @@ app.use('/application', ApplicationRoutes);
 
 // Global error handler
 app.use(errorMiddleware);
-app.use(
-  ['/application/*'],
-  createSessionMiddleware({
-    audience: readConfiguration().commerceTools.sessionAudience,
-    issuer: readConfiguration().commerceTools.sessionIssuer,
-  }),
-);
 
 // Listen the application
 const server = app.listen(PORT, () => {

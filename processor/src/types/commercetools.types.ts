@@ -1,5 +1,5 @@
 import { ConnectorActions } from '../utils/constant.utils';
-import { Transaction } from '@commercetools/platform-sdk/dist/declarations/src/generated/models/payment';
+import { Transaction } from '@commercetools/platform-sdk';
 
 export enum CTEnumErrors {
   General = 'General',
