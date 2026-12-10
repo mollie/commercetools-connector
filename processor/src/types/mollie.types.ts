@@ -53,6 +53,28 @@ export type ParsedMethodsRequestType = {
   sequenceType?: string;
 };
 
+export type PaymentLinkSource = {
+  amount: Amount;
+  description: string;
+  lines?: unknown[] | null;
+  billingAddress?: object;
+  shippingAddress?: object;
+};
+
+export type PaymentLinkSettings = {
+  validityDays: number;
+  redirectUrl?: string;
+};
+
+export type PaymentLinkInput = {
+  ctPaymentId: string;
+  // Failed tr_ id, or the expired pl_ id on re-create
+  idempotencySource: string;
+  source: PaymentLinkSource;
+  extensionUrl: string;
+  settings: PaymentLinkSettings;
+};
+
 export type ApplePaySessionRequest = {
   domain: string;
   validationUrl: string;

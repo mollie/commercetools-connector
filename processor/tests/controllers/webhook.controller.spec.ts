@@ -4,13 +4,19 @@ import { NextFunction, Request, Response } from 'express';
 import { logger } from '../../src/utils/logger.utils';
 import { handlePaymentWebhook } from '../../src/service/payment.service';
 import { isPayment } from '../../src/utils/mollie.utils';
+import { handlePaymentLinkWebhook } from '../../src/service/paymentLink.service';
 
 jest.mock('../../src/service/payment.service', () => ({
   handlePaymentWebhook: jest.fn(),
 }));
 
+jest.mock('../../src/service/paymentLink.service', () => ({
+  handlePaymentLinkWebhook: jest.fn(),
+}));
+
 jest.mock('../../src/utils/mollie.utils', () => ({
   isPayment: jest.fn(),
+  isPaymentLink: (jest.requireActual('../../src/utils/mollie.utils') as { isPaymentLink: unknown }).isPaymentLink,
 }));
 
 describe('Test webhook.controller.ts', () => {
@@ -119,5 +125,62 @@ describe('Test webhook.controller.ts', () => {
       code: 500,
     });
     expect((next as jest.Mock).mock.calls[0][0]).toMatchObject({ message: 'An error occurred' });
+  });
+
+  describe('payment link webhooks', () => {
+    it('should route a pl_ id with ctPaymentId to the payment link handler', async () => {
+      req = {
+        body: { id: 'pl_4Y0eZitmBnQ6IDoMqZQKh' },
+        query: { ctPaymentId: 'ct-payment-id' },
+      };
+
+      await post(req as Request, res as Response, next);
+
+      expect(handlePaymentLinkWebhook).toHaveBeenCalledWith('pl_4Y0eZitmBnQ6IDoMqZQKh', 'ct-payment-id');
+      expect(handlePaymentWebhook).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.send).toHaveBeenCalled();
+    });
+
+    it('should pass undefined when the ctPaymentId query parameter is missing', async () => {
+      req = { body: { id: 'pl_4Y0eZitmBnQ6IDoMqZQKh' }, query: {} };
+
+      await post(req as Request, res as Response, next);
+
+      expect(handlePaymentLinkWebhook).toHaveBeenCalledWith('pl_4Y0eZitmBnQ6IDoMqZQKh', undefined);
+      expect(res.status).toHaveBeenCalledWith(200);
+    });
+
+    it('should pass undefined when ctPaymentId is not a single string', async () => {
+      req = { body: { id: 'pl_4Y0eZitmBnQ6IDoMqZQKh' }, query: { ctPaymentId: ['a', 'b'] } };
+
+      await post(req as Request, res as Response, next);
+
+      expect(handlePaymentLinkWebhook).toHaveBeenCalledWith('pl_4Y0eZitmBnQ6IDoMqZQKh', undefined);
+    });
+
+    it('should not pass a malformed pl_ id to the payment link handler', async () => {
+      (isPayment as jest.Mock).mockReturnValue(false);
+      req = { body: { id: 'pl_abc") or (x="1' }, query: { ctPaymentId: 'ct-payment-id' } };
+
+      await post(req as Request, res as Response, next);
+
+      expect(handlePaymentLinkWebhook).not.toHaveBeenCalled();
+      expect(handlePaymentWebhook).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(200);
+    });
+
+    it('should answer with an error when the payment link handler throws', async () => {
+      (handlePaymentLinkWebhook as jest.Mock).mockImplementation(() => {
+        throw new Error('version conflict');
+      });
+      req = { body: { id: 'pl_4Y0eZitmBnQ6IDoMqZQKh' }, query: { ctPaymentId: 'ct-payment-id' } };
+
+      await post(req as Request, res as Response, next);
+
+      expect(logger.error).toHaveBeenCalledWith('Error processing webhook event', { message: 'version conflict' });
+      expect((next as jest.Mock).mock.calls[0][0]).toMatchObject({ statusCode: 400, message: 'version conflict' });
+      expect(res.status).not.toHaveBeenCalled();
+    });
   });
 });

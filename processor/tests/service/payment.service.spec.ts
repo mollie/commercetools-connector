@@ -58,6 +58,7 @@ import { makeCTMoney, shouldRefundStatusUpdate } from '../../src/utils/mollie.ut
 import { getCartFromPayment, updateCart } from '../../src/commercetools/cart.commercetools';
 import { calculateTotalSurchargeAmount } from '../../src/utils/app.utils';
 import { removeCartMollieCustomLineItem } from '../../src/service/cart.service';
+import { createFailedPaymentLinkActions } from '../../src/service/paymentLink.service';
 import {
   CreateCaptureParameters,
   MolliePayment,
@@ -79,6 +80,10 @@ jest.mock('../../src/commercetools/extensions.commercetools', () => ({
 jest.mock('../../src/commercetools/payment.commercetools', () => ({
   getPaymentByMolliePaymentId: jest.fn(),
   updatePayment: jest.fn(),
+}));
+
+jest.mock('../../src/service/paymentLink.service', () => ({
+  createFailedPaymentLinkActions: jest.fn(),
 }));
 
 jest.mock('../../src/commercetools/cart.commercetools', () => ({
@@ -2674,6 +2679,146 @@ describe('Test handlePaymentWebhook', () => {
         state: 'Success',
       },
     ]);
+  });
+});
+
+describe('Test handlePaymentWebhook with payment links', () => {
+  const fakePaymentId = 'tr_failed';
+  const failedMolliePayment = {
+    id: fakePaymentId,
+    status: PaymentResponseStatus.Failed,
+    method: 'creditcard',
+    amount: { currency: 'EUR', value: '12.00' },
+  };
+  const changeToFailure = { action: 'changeTransactionState', transactionId: 'charge', state: 'Failure' };
+  const linkActions = [
+    { action: 'setCustomField', name: CustomFieldName.paymentLink.id, value: 'pl_new' },
+    { action: 'setCustomField', name: CustomFieldName.paymentLink.url, value: 'https://paymentlink.mollie.com/pl_new' },
+  ];
+  const pendingCtPayment = () => ({
+    id: 'payment-id',
+    amountPlanned: { type: 'centPrecision', currencyCode: 'EUR', centAmount: 1000, fractionDigits: 2 },
+    transactions: [{ id: 'charge', type: 'Charge', interactionId: fakePaymentId, state: 'Pending' }],
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    const cartService = require('../../src/service/cart.service');
+    jest.spyOn(cartService, 'removeCartMollieCustomLineItem').mockReturnValue(Promise.resolve({}) as never);
+    (listPaymentRefunds as jest.Mock).mockReturnValue(Promise.resolve([]));
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('should store the link fields in the same update as the Failure state', async () => {
+    const ctPayment = pendingCtPayment();
+    (getPaymentById as jest.Mock).mockReturnValue(failedMolliePayment);
+    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue(ctPayment);
+    (changeTransactionState as jest.Mock).mockReturnValueOnce(changeToFailure);
+    (createFailedPaymentLinkActions as jest.Mock).mockReturnValue(Promise.resolve(linkActions));
+
+    const result = await handlePaymentWebhook(fakePaymentId);
+
+    expect(result).toBe(true);
+    expect(createFailedPaymentLinkActions).toHaveBeenCalledWith(ctPayment, failedMolliePayment);
+    expect(updatePayment).toHaveBeenCalledTimes(1);
+    expect(updatePayment).toHaveBeenCalledWith(ctPayment, [changeToFailure, ...linkActions]);
+  });
+
+  it('should remove the surcharge line from the cart after the update', async () => {
+    const ctPayment = pendingCtPayment();
+    (getPaymentById as jest.Mock).mockReturnValue(failedMolliePayment);
+    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue(ctPayment);
+    (changeTransactionState as jest.Mock).mockReturnValueOnce(changeToFailure);
+    (createFailedPaymentLinkActions as jest.Mock).mockReturnValue(Promise.resolve(linkActions));
+
+    await handlePaymentWebhook(fakePaymentId);
+
+    expect(removeCartMollieCustomLineItem).toHaveBeenCalledTimes(1);
+    expect(removeCartMollieCustomLineItem).toHaveBeenCalledWith(ctPayment);
+    expect((updatePayment as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
+      (removeCartMollieCustomLineItem as jest.Mock).mock.invocationCallOrder[0],
+    );
+  });
+
+  it('should log a failed cart cleanup and still return true', async () => {
+    (getPaymentById as jest.Mock).mockReturnValue(failedMolliePayment);
+    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue(pendingCtPayment());
+    (changeTransactionState as jest.Mock).mockReturnValueOnce(changeToFailure);
+    (createFailedPaymentLinkActions as jest.Mock).mockReturnValue(Promise.resolve(linkActions));
+    (removeCartMollieCustomLineItem as jest.Mock).mockReturnValue(Promise.reject(new Error('cart conflict')));
+
+    const result = await handlePaymentWebhook(fakePaymentId);
+
+    expect(result).toBe(true);
+    expect(logger.warn).toHaveBeenCalledWith('SCTM - surcharge line not removed from cart for payment payment-id', {
+      message: 'cart conflict',
+    });
+  });
+
+  it('should propagate a failed payment update and skip the cart cleanup', async () => {
+    (getPaymentById as jest.Mock).mockReturnValue(failedMolliePayment);
+    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue(pendingCtPayment());
+    (changeTransactionState as jest.Mock).mockReturnValueOnce(changeToFailure);
+    (createFailedPaymentLinkActions as jest.Mock).mockReturnValue(Promise.resolve(linkActions));
+    (updatePayment as jest.Mock).mockReturnValueOnce(Promise.reject(new CustomError(409, 'version conflict')));
+
+    await expect(handlePaymentWebhook(fakePaymentId)).rejects.toThrow('version conflict');
+    expect(removeCartMollieCustomLineItem).not.toHaveBeenCalled();
+  });
+
+  it('should not update when the Failure state and the link are already stored', async () => {
+    const ctPayment = {
+      ...pendingCtPayment(),
+      transactions: [{ id: 'charge', type: 'Charge', interactionId: fakePaymentId, state: 'Failure' }],
+    };
+    (getPaymentById as jest.Mock).mockReturnValue(failedMolliePayment);
+    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue(ctPayment);
+    (createFailedPaymentLinkActions as jest.Mock).mockReturnValue(Promise.resolve([]));
+
+    const result = await handlePaymentWebhook(fakePaymentId);
+
+    expect(result).toBe(true);
+    expect(updatePayment).not.toHaveBeenCalled();
+  });
+
+  it('should not create a link for a canceled payment', async () => {
+    (changeTransactionState as jest.Mock).mockReturnValue(changeToFailure);
+    (getPaymentById as jest.Mock).mockReturnValue({ ...failedMolliePayment, status: PaymentResponseStatus.Canceled });
+    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue({
+      ...pendingCtPayment(),
+      transactions: [
+        { id: 'charge', type: 'Charge', interactionId: fakePaymentId, state: 'Pending' },
+        { id: 'cancel', type: 'CancelAuthorization', state: 'Initial' },
+      ],
+    });
+
+    await handlePaymentWebhook(fakePaymentId);
+
+    expect(createFailedPaymentLinkActions).not.toHaveBeenCalled();
+  });
+
+  it('should not create a link for a refunded payment', async () => {
+    (getPaymentById as jest.Mock).mockReturnValue({ ...failedMolliePayment, status: PaymentResponseStatus.Paid });
+    (getPaymentByMolliePaymentId as jest.Mock).mockReturnValue({
+      ...pendingCtPayment(),
+      transactions: [
+        { id: 'charge', type: 'Charge', interactionId: fakePaymentId, state: 'Success' },
+        { id: 'refund', type: 'Refund', interactionId: 're_1', state: 'Pending' },
+      ],
+    });
+    (listPaymentRefunds as jest.Mock).mockReturnValue(
+      Promise.resolve([
+        { id: 're_1', status: RefundResponseStatus.Refunded, amount: { currency: 'EUR', value: '10.00' } },
+      ]),
+    );
+
+    await handlePaymentWebhook(fakePaymentId);
+
+    expect(createFailedPaymentLinkActions).not.toHaveBeenCalled();
+    expect(removeCartMollieCustomLineItem).not.toHaveBeenCalled();
   });
 });
 

@@ -38,6 +38,10 @@ export const isPayment = (resourceId: string): boolean => {
   return resourceId?.startsWith('tr_');
 };
 
+const PAYMENT_LINK_ID_PATTERN = /^pl_[A-Za-z0-9]+$/;
+
+export const isPaymentLink = (resourceId: string): boolean => PAYMENT_LINK_ID_PATTERN.test(resourceId ?? '');
+
 export const shouldPaymentStatusUpdate = (
   molliePaymentStatus: PaymentResponseStatus,
   ctTransactionState: CTTransactionState,

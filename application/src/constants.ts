@@ -30,6 +30,8 @@ export const PROJECT_KEY =
   getConfig('PROJECT_KEY', 'projectKey') ?? 'your-project-key';
 
 export const OBJECT_CONTAINER_NAME = 'sctm-app-methods';
+export const SETTINGS_CONTAINER_NAME = 'sctm-app-settings';
+export const PAYMENT_LINK_SETTINGS_KEY = 'payment-link';
 export const EXTENSION_KEY = 'sctm-payment-create-update-extension';
 export const EXTENSION_URL_PATH = '/processor';
 export const APPLICATION_URL_PATH = '/application/methods';

@@ -29,6 +29,7 @@ import { useExtensionDestinationFetcher } from '../../hooks/use-extensions-conne
 import { getErrorMessage } from '../../helpers';
 import { SuspendedRoute } from '@commercetools-frontend/application-shell';
 import MethodDetails from '../method-details';
+import PaymentLinkSettings from '../payment-link-settings';
 import { useIntl } from 'react-intl';
 import { useApplicationContext } from '@commercetools-frontend/application-shell-connectors';
 
@@ -256,6 +257,7 @@ const Welcome = () => {
             as="h1"
             intlMessage={messages.title}
           />
+          <PaymentLinkSettings />
         </Spacings.Stack>
       </PageContentFull>
       {MollieDataTable}

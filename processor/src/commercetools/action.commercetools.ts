@@ -17,7 +17,7 @@ import {
  * @param {string} fieldValue - The value of the custom field.
  * @return {object} An object containing the action, name, and value of the custom field.
  */
-export const setCustomFields = (fieldName: string, fieldValue: string) => {
+export const setCustomFields = (fieldName: string, fieldValue?: string | boolean) => {
   return {
     action: 'setCustomField',
     name: fieldName,

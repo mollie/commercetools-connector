@@ -5,6 +5,7 @@ import {
   makeMollieAmount,
   makeCTMoney,
   isPayment,
+  isPaymentLink,
   shouldPaymentStatusUpdate,
   shouldRefundStatusUpdate,
   calculateDueDate,
@@ -140,6 +141,19 @@ describe('Test mollie.utils.ts', () => {
       const resourceId = 'ord_123456';
       expect(isPayment(resourceId)).toBe(false);
     });
+  });
+
+  describe('isPaymentLink', () => {
+    it.each(['pl_4Y0eZitmBnQ6IDoMqZQKh', 'pl_1'])('should accept %p', (resourceId) => {
+      expect(isPaymentLink(resourceId)).toBe(true);
+    });
+
+    it.each(['tr_123456', 'pl_', 'pl_abc") or (x="1', 'xpl_123', undefined as unknown as string])(
+      'should reject %p',
+      (resourceId) => {
+        expect(isPaymentLink(resourceId)).toBe(false);
+      },
+    );
   });
 
   describe('shouldPaymentStatusUpdate', () => {

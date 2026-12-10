@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, jest } from '@jest/globals';
-import { getPaymentByMolliePaymentId, updatePayment } from '../../src/commercetools/payment.commercetools';
+import {
+  getPaymentByMolliePaymentId,
+  getPaymentByPaymentLinkId,
+  updatePayment,
+} from '../../src/commercetools/payment.commercetools';
 import { Payment, PaymentUpdateAction } from '@commercetools/platform-sdk';
 import { createApiRoot } from '../../src/client/create.client';
 import { logger } from '../../src/utils/logger.utils';
@@ -108,6 +112,50 @@ describe('Test payment.commercetools', () => {
       expect(logger.error).toHaveBeenCalledTimes(1);
       expect(logger.error).toHaveBeenCalledWith('There is not any assigned payment');
     }
+  });
+
+  describe('getPaymentByPaymentLinkId', () => {
+    const mockPaymentQuery = (results: Payment[]) => {
+      const getPayments = jest.fn().mockReturnValue({
+        execute: jest.fn().mockReturnValue({ body: { results } }),
+      });
+
+      (createApiRoot as jest.Mock).mockReturnValue({
+        payments: jest.fn().mockReturnValue({ get: getPayments }),
+      });
+
+      return getPayments;
+    };
+
+    it('should query by the payment link id custom field and return the payment', async () => {
+      const getPayments = mockPaymentQuery([CTPayment]);
+
+      const result = await getPaymentByPaymentLinkId('pl_12345');
+
+      expect(getPayments).toHaveBeenCalledWith({
+        queryArgs: {
+          where: 'custom(fields(sctm_payment_link_id="pl_12345"))',
+        },
+      });
+      expect(result).toStrictEqual(CTPayment);
+    });
+
+    it('should return undefined and log the link id when no payment matches', async () => {
+      mockPaymentQuery([]);
+
+      const result = await getPaymentByPaymentLinkId('pl_unknown');
+
+      expect(result).toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledWith(
+        'SCTM - getPaymentByPaymentLinkId - no unique payment for payment link pl_unknown',
+      );
+    });
+
+    it('should return undefined when more than one payment matches', async () => {
+      mockPaymentQuery([CTPayment, { ...CTPayment, id: 'other' }]);
+
+      expect(await getPaymentByPaymentLinkId('pl_12345')).toBeUndefined();
+    });
   });
 
   it('updatePayment should call commercetools ', async () => {

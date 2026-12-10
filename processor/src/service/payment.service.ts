@@ -58,6 +58,7 @@ import {
 } from '../commercetools/action.commercetools';
 import { getTransactionCustomTypeKey, readConfiguration } from '../utils/config.utils';
 import { getPaymentExtensionUrl } from '../commercetools/extensions.commercetools';
+import { createFailedPaymentLinkActions } from './paymentLink.service';
 import {
   cancelPaymentRefund,
   createPaymentRefund,
@@ -320,6 +321,14 @@ export const handleListPaymentMethodsByPayment = async (ctPayment: Payment): Pro
  * @param {string} paymentId - The ID of the payment.
  * @return {Promise<void>} A promise that resolves when the payment webhook event is handled.
  */
+const removeSurchargeLineAfterFailedPayment = async (ctPayment: Payment): Promise<void> => {
+  try {
+    await removeCartMollieCustomLineItem(ctPayment);
+  } catch (error: unknown) {
+    logger.warn(`SCTM - surcharge line not removed from cart for payment ${ctPayment.id}`, toErrorLog(error));
+  }
+};
+
 export const handlePaymentWebhook = async (paymentId: string): Promise<boolean> => {
   logger.debug(`SCTM - handlePaymentWebhook - paymentId:${paymentId}`);
 
@@ -356,6 +365,11 @@ export const handlePaymentWebhook = async (paymentId: string): Promise<boolean> 
     action.push(...refundUpdateActions);
   }
 
+  const isFailed = molliePayment.status === PaymentResponseStatus.Failed;
+  if (isFailed) {
+    action.push(...(await createFailedPaymentLinkActions(ctPayment, molliePayment)));
+  }
+
   if (action.length === 0) {
     logger.debug(`handlePaymentWebhook - No actions needed`);
 
@@ -370,6 +384,10 @@ export const handlePaymentWebhook = async (paymentId: string): Promise<boolean> 
 
   if (molliePayment.status === PaymentResponseStatus.Canceled && molliePayment.method !== MethodResponse.Klarna) {
     await removeCartMollieCustomLineItem(ctPayment);
+  }
+
+  if (isFailed) {
+    await removeSurchargeLineAfterFailedPayment(ctPayment);
   }
 
   return true;

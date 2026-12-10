@@ -12,6 +12,7 @@ import {
   handleCancelPayment,
   handleCapturePayment,
 } from '../../src/service/payment.service';
+import { handleRecreatePaymentLink } from '../../src/service/paymentLink.service';
 import { CancelStatusText, ConnectorActions, CustomFields as CustomFieldName } from '../../src/utils/constant.utils';
 import { validateCommerceToolsPaymentPayload } from '../../src/validators/payment.validators';
 import SkipError from '../../src/errors/skip.error';
@@ -25,6 +26,10 @@ jest.mock('../../src/service/payment.service', () => ({
   handleGetApplePaySession: jest.fn(),
   handleCancelPayment: jest.fn(),
   handleCapturePayment: jest.fn(),
+}));
+
+jest.mock('../../src/service/paymentLink.service', () => ({
+  handleRecreatePaymentLink: jest.fn(),
 }));
 
 jest.mock('../../src/validators/payment.validators.ts', () => ({
@@ -601,5 +606,47 @@ describe('Test payment.controller.ts', () => {
     const response = await paymentController(mockAction, mockResource);
 
     expect(response).toBeDefined();
+  });
+
+  test('able to call and retrieve the result from handleRecreatePaymentLink', async () => {
+    mockAction = 'Update' as string;
+    mockResource = {
+      typeId: 'payment',
+      obj: {
+        id: '5c8b0375-305a-3f19-ae8e-07806b101999',
+        version: 1,
+        amountPlanned: {
+          type: 'centPrecision',
+          currencyCode: 'EUR',
+          centAmount: 1000,
+          fractionDigits: 2,
+        },
+        transactions: [],
+        paymentMethodInfo: {
+          paymentInterface: 'mollie',
+          method: 'creditcard',
+        },
+        custom: {
+          fields: {
+            [CustomFieldName.paymentLink.id]: 'pl_12345',
+            [CustomFieldName.paymentLink.recreate]: true,
+          },
+        } as unknown as CustomFields,
+      } as unknown as Payment,
+    } as PaymentReference;
+
+    const ctActions = {
+      statusCode: 200,
+      actions: [{ action: 'setCustomField', name: CustomFieldName.paymentLink.recreate, value: false }],
+    };
+
+    (determinePaymentAction as jest.Mock).mockReturnValue(ConnectorActions.RecreatePaymentLink);
+    (handleRecreatePaymentLink as jest.Mock).mockReturnValue(ctActions);
+
+    const response = await paymentController(mockAction, mockResource);
+
+    expect(handleRecreatePaymentLink).toHaveBeenCalledTimes(1);
+    expect(handleRecreatePaymentLink).toHaveBeenCalledWith(mockResource.obj);
+    expect(response).toEqual(ctActions);
   });
 });

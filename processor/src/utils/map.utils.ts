@@ -12,10 +12,19 @@ import {
   MethodsListParams,
   ParsedMethodsRequestType,
   PaymentCreateParams,
+  PaymentLinkInput,
+  PaymentLinkSource,
 } from '../types/mollie.types';
-import { Cart, CartUpdateAction, Payment, TaxCategoryResourceIdentifier } from '@commercetools/platform-sdk';
+import {
+  Cart,
+  CartUpdateAction,
+  CentPrecisionMoney,
+  Payment,
+  TaxCategoryResourceIdentifier,
+} from '@commercetools/platform-sdk';
 import CustomError from '../errors/custom.error';
 import { MethodEnum } from 'mollie-api-typescript/models';
+import { CreatePaymentLinkRequest } from 'mollie-api-typescript/models/operations';
 import { convertCentToEUR, parseStringToJsonObject, removeEmptyProperties } from './app.utils';
 import { addCustomLineItem, removeCustomLineItem } from '../commercetools/action.commercetools';
 
@@ -229,6 +238,50 @@ export const createMollieCreatePaymentParams = (
 
   return removeEmptyProperties(createPaymentParams) as PaymentCreateParams;
 };
+
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
+
+export const createPaymentLinkWebhookUrl = (extensionUrl: string, ctPaymentId: string): string => {
+  const url = new URL(createWebhookUrl(extensionUrl));
+  url.searchParams.set('ctPaymentId', ctPaymentId);
+
+  return url.toString();
+};
+
+export const createPaymentLinkIdempotencyKey = (ctPaymentId: string, idempotencySource: string): string =>
+  `${ctPaymentId}_${idempotencySource}`;
+
+export const createMolliePaymentLinkParams = (input: PaymentLinkInput): CreatePaymentLinkRequest => {
+  const { source, settings } = input;
+  const requestBody = {
+    amount: source.amount,
+    description: source.description,
+    reusable: false,
+    expiresAt: new Date(Date.now() + settings.validityDays * DAY_IN_MS).toISOString(),
+    redirectUrl: settings.redirectUrl,
+    webhookUrl: createPaymentLinkWebhookUrl(input.extensionUrl, input.ctPaymentId),
+    lines: source.lines,
+    billingAddress: source.billingAddress,
+    shippingAddress: source.shippingAddress,
+  };
+
+  return {
+    idempotencyKey: createPaymentLinkIdempotencyKey(input.ctPaymentId, input.idempotencySource),
+    requestBody: removeEmptyProperties(requestBody),
+  } as CreatePaymentLinkRequest;
+};
+
+const isSurchargeLine = (line: unknown): boolean =>
+  (line as { description?: string }).description === MOLLIE_SURCHARGE_LINE_DESCRIPTION;
+
+export const removeSurchargeFromLinkSource = (
+  source: PaymentLinkSource,
+  amountPlanned: CentPrecisionMoney,
+): PaymentLinkSource => ({
+  ...source,
+  amount: makeMollieAmount(amountPlanned),
+  lines: source.lines?.filter((line) => !isSurchargeLine(line)),
+});
 
 export const createCartUpdateActions = (
   cart: Cart,
