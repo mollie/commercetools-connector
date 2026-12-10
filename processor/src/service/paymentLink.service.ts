@@ -1,4 +1,4 @@
-import { Payment, PaymentUpdateAction, UpdateAction } from '@commercetools/platform-sdk';
+import { Cart, Payment, PaymentUpdateAction, UpdateAction } from '@commercetools/platform-sdk';
 import { PaymentLinkResponse, PaymentResponseStatus } from 'mollie-api-typescript/models';
 import {
   archiveMolliePaymentLink,
@@ -9,11 +9,18 @@ import {
 import { getPaymentByPaymentLinkId, updatePayment } from '../commercetools/payment.commercetools';
 import { getPaymentExtensionUrl } from '../commercetools/extensions.commercetools';
 import { getPaymentLinkSettings } from '../commercetools/customObjects.commercetools';
+import { getCartFromPayment } from '../commercetools/cart.commercetools';
 import { setCustomFields } from '../commercetools/action.commercetools';
-import { createMolliePaymentLinkParams, removeSurchargeFromLinkSource } from '../utils/map.utils';
+import {
+  createMollieAddressFromCart,
+  createMollieLinesFromCart,
+  createMolliePaymentLinkParams,
+  removeSurchargeFromLinkSource,
+} from '../utils/map.utils';
 import { makeCTMoney, makeMollieAmount } from '../utils/mollie.utils';
-import { CustomFields } from '../utils/constant.utils';
+import { CustomFields, MOLLIE_SHIPPING_LINE_DESCRIPTION } from '../utils/constant.utils';
 import { logger } from '../utils/logger.utils';
+import { toErrorLog } from '../utils/error.utils';
 import CustomError from '../errors/custom.error';
 import { ControllerResponseType } from '../types/controller.types';
 import { MolliePayment, PaymentLinkSource } from '../types/mollie.types';
@@ -61,6 +68,46 @@ const createLinkActions = async (
   }
 };
 
+const hasProductLines = (lines?: unknown[] | null): boolean =>
+  Boolean(lines?.some((line) => (line as { description?: string }).description !== MOLLIE_SHIPPING_LINE_DESCRIPTION));
+
+const readCart = async (ctPaymentId: string): Promise<Cart | undefined> => {
+  try {
+    return await getCartFromPayment(ctPaymentId);
+  } catch (error: unknown) {
+    logger.warn(`SCTM - createFailedPaymentLinkActions - cart not readable, payment ${ctPaymentId}`, toErrorLog(error));
+    return undefined;
+  }
+};
+
+const createLinesFromCart = (cart: Cart, ctPayment: Payment): object[] | undefined => {
+  const lines = createMollieLinesFromCart(cart, ctPayment.amountPlanned);
+
+  if (!lines) {
+    logger.warn(`SCTM - createFailedPaymentLinkActions - cart lines do not match the amount, payment ${ctPayment.id}`);
+  }
+
+  return lines;
+};
+
+const completeSourceFromCart = async (ctPayment: Payment, source: PaymentLinkSource): Promise<PaymentLinkSource> => {
+  const productLines = hasProductLines(source.lines) ? source.lines : undefined;
+
+  if (productLines && source.billingAddress && source.shippingAddress) {
+    return source;
+  }
+
+  const cart = await readCart(ctPayment.id);
+
+  return {
+    ...source,
+    lines: productLines ?? (cart && createLinesFromCart(cart, ctPayment)),
+    billingAddress:
+      source.billingAddress ?? (cart && createMollieAddressFromCart(cart.billingAddress, cart.customerEmail)),
+    shippingAddress: source.shippingAddress ?? (cart && createMollieAddressFromCart(cart.shippingAddress)),
+  };
+};
+
 export const createFailedPaymentLinkActions = async (
   ctPayment: Payment,
   molliePayment: MolliePayment,
@@ -80,7 +127,7 @@ export const createFailedPaymentLinkActions = async (
     ctPayment.amountPlanned,
   );
 
-  return createLinkActions(ctPayment, molliePayment.id, source);
+  return createLinkActions(ctPayment, molliePayment.id, await completeSourceFromCart(ctPayment, source));
 };
 
 export const handlePaymentLinkWebhook = async (paymentLinkId: string, ctPaymentId?: string): Promise<void> => {

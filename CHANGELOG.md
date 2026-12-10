@@ -11,6 +11,7 @@ Added
 - Payment links. When a Mollie payment fails, the processor creates a single-use Mollie payment link and stores its ID, URL and expiry date on the commercetools payment. See [Payment links](./docs/PaymentLinks.md).
 - A paid payment link adds a `Charge` transaction with state `Success` to the commercetools payment.
 - An expired payment link can be re-created with the payment custom field `sctm_payment_link_recreate`. A link that is still payable in Mollie is archived first.
+- A payment link takes lines and addresses from the failed payment. If those are missing, it builds them from the cart.
 - Five custom fields on the payment custom type: link ID, URL, expiry date, error and the re-create flag. Existing installations get them on the next deployment.
 - Merchant Center application 1.5.0 adds payment link settings on the start page (validity in days, redirect URL).
 

@@ -15,14 +15,14 @@ The processor calls Mollie's [create payment link](https://docs.mollie.com/refer
 
 The processor creates the link when the Mollie webhook reports the status `failed` for a payment. Payments with the status `canceled` or `expired` get no link. A commercetools payment gets one link at most: if a link ID is already stored, the processor creates no second one.
 
-The link takes its data from the failed Mollie payment:
+The link takes its data from the failed Mollie payment. Where that payment has no product lines or no address, the processor takes them from the cart of the commercetools payment:
 
 | **Link parameter** | **Value** |
 | --- | --- |
 | `amount` | `amountPlanned` of the commercetools payment, without the Mollie surcharge |
 | `description` | Description of the failed payment |
-| `lines` | Lines of the failed payment, without the surcharge line |
-| `billingAddress`, `shippingAddress` | Addresses of the failed payment |
+| `lines` | Lines of the failed payment, without the surcharge line. If the failed payment has no product lines, the processor builds them from the cart: line items, custom line items except the surcharge line, shipping and a discount on the cart total, with gross amounts and the cart's tax rates. If these lines do not add up to `amountPlanned`, the processor sends no lines and logs a warning |
+| `billingAddress`, `shippingAddress` | Addresses of the failed payment, otherwise those of the cart. The billing address falls back to the cart's customer email |
 | `reusable` | `false` |
 | `expiresAt` | Creation time plus the validity from the [settings](#settings) |
 | `redirectUrl` | Redirect URL from the [settings](#settings). Not sent when empty, so Mollie shows its standard page |
@@ -30,7 +30,9 @@ The link takes its data from the failed Mollie payment:
 
 The processor writes the link fields in the same update as the `Failure` state of the charge transaction. After that update, it removes the Mollie surcharge line (`mollie-surcharge-line-item`) from the cart. If the cart update fails, the processor logs a warning and keeps the payment update.
 
-If Mollie rejects the link, the processor stores the reason in `sctm_payment_link_error`, for example `Payment link could not be created: SCTM - createMolliePaymentLink - error: The amount is invalid, field: amount`.
+If Mollie rejects the link, the processor stores the reason in `sctm_payment_link_error`, for example `Payment link could not be created: The amount is invalid (field: amount)`.
+
+Without lines, Mollie does not offer Klarna on the link. If the cart cannot be read, the processor logs a warning and creates the link from the data of the failed payment.
 
 ## Custom fields
 

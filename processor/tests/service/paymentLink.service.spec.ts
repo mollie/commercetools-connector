@@ -14,7 +14,12 @@ import {
 import { getPaymentByPaymentLinkId, updatePayment } from '../../src/commercetools/payment.commercetools';
 import { getPaymentExtensionUrl } from '../../src/commercetools/extensions.commercetools';
 import { getPaymentLinkSettings } from '../../src/commercetools/customObjects.commercetools';
-import { CustomFields, MOLLIE_SURCHARGE_LINE_DESCRIPTION } from '../../src/utils/constant.utils';
+import { getCartFromPayment } from '../../src/commercetools/cart.commercetools';
+import {
+  CustomFields,
+  MOLLIE_SHIPPING_LINE_DESCRIPTION,
+  MOLLIE_SURCHARGE_LINE_DESCRIPTION,
+} from '../../src/utils/constant.utils';
 import CustomError from '../../src/errors/custom.error';
 import { logger } from '../../src/utils/logger.utils';
 import { MolliePayment } from '../../src/types/mollie.types';
@@ -39,6 +44,10 @@ jest.mock('../../src/commercetools/customObjects.commercetools', () => ({
   getPaymentLinkSettings: jest.fn(),
 }));
 
+jest.mock('../../src/commercetools/cart.commercetools', () => ({
+  getCartFromPayment: jest.fn(),
+}));
+
 const NOW = new Date('2026-12-09T10:00:00.000Z');
 const CT_PAYMENT_ID = 'ct-payment-id';
 const EXTENSION_URL = 'https://processor.example.com/processor';
@@ -58,6 +67,12 @@ const surchargeLine = {
   unitPrice: { currency: 'EUR', value: '2.00' },
   totalAmount: { currency: 'EUR', value: '2.00' },
 };
+const shippingLine = {
+  description: MOLLIE_SHIPPING_LINE_DESCRIPTION,
+  quantity: 1,
+  unitPrice: { currency: 'EUR', value: '4.00' },
+  totalAmount: { currency: 'EUR', value: '4.00' },
+};
 const billingAddress = { givenName: 'Billing', email: 'billing@example.com' };
 const shippingAddress = { givenName: 'Shipping' };
 
@@ -71,6 +86,46 @@ const failedMolliePayment = {
   billingAddress,
   shippingAddress,
 } as unknown as MolliePayment;
+
+const cartMoney = (centAmount: number) => ({ ...money, centAmount });
+
+const cart = (lineItemCentAmount = 1000) => ({
+  id: 'cart-id',
+  locale: 'en',
+  customerEmail: 'customer@example.com',
+  lineItems: [
+    {
+      name: { en: 'Shirt' },
+      variant: { sku: 'SKU-1' },
+      quantity: 2,
+      totalPrice: cartMoney(lineItemCentAmount),
+    },
+  ],
+  customLineItems: [],
+  billingAddress: { firstName: 'Cart', lastName: 'Billing', streetName: 'Main St', streetNumber: '1', country: 'NL' },
+  shippingAddress: { firstName: 'Cart', lastName: 'Shipping', country: 'DE' },
+});
+
+const cartLines = [
+  {
+    description: 'Shirt',
+    quantity: 2,
+    unitPrice: { currency: 'EUR', value: '5.00' },
+    totalAmount: { currency: 'EUR', value: '10.00' },
+    sku: 'SKU-1',
+  },
+];
+const cartBillingAddress = {
+  givenName: 'Cart',
+  familyName: 'Billing',
+  streetAndNumber: 'Main St 1',
+  country: 'NL',
+  email: 'customer@example.com',
+};
+const cartShippingAddress = { givenName: 'Cart', familyName: 'Shipping', country: 'DE' };
+
+const sentRequestBody = () =>
+  ((createMolliePaymentLink as jest.Mock).mock.calls[0][0] as { requestBody: Record<string, unknown> }).requestBody;
 
 const createdLink = {
   id: 'pl_new',
@@ -188,16 +243,86 @@ describe('createFailedPaymentLinkActions', () => {
     expect(calls[1][0].idempotencyKey).toBe(calls[0][0].idempotencyKey);
   });
 
+  it('should not read the cart when the failed payment has product lines and both addresses', async () => {
+    await createFailedPaymentLinkActions(ctPayment(), failedMolliePayment);
+
+    expect(getCartFromPayment).not.toHaveBeenCalled();
+  });
+
+  it('should take lines and addresses from the cart when the failed payment has no product lines', async () => {
+    (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve(cart()));
+    const paymentWithoutShopData = {
+      ...failedMolliePayment,
+      lines: [shippingLine, surchargeLine],
+      billingAddress: undefined,
+      shippingAddress: undefined,
+    } as unknown as MolliePayment;
+
+    await createFailedPaymentLinkActions(ctPayment(), paymentWithoutShopData);
+
+    expect(getCartFromPayment).toHaveBeenCalledWith(CT_PAYMENT_ID);
+    expect(sentRequestBody()).toEqual(
+      expect.objectContaining({
+        lines: cartLines,
+        billingAddress: cartBillingAddress,
+        shippingAddress: cartShippingAddress,
+      }),
+    );
+  });
+
+  it('should keep the lines of the failed payment and fill only a missing address from the cart', async () => {
+    (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve(cart()));
+    const paymentWithoutShippingAddress = {
+      ...failedMolliePayment,
+      shippingAddress: undefined,
+    } as unknown as MolliePayment;
+
+    await createFailedPaymentLinkActions(ctPayment(), paymentWithoutShippingAddress);
+
+    expect(sentRequestBody()).toEqual(
+      expect.objectContaining({ lines: [productLine], billingAddress, shippingAddress: cartShippingAddress }),
+    );
+  });
+
+  it('should send no lines and log a warning when the cart lines do not match the amount', async () => {
+    (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve(cart(900)));
+    const paymentWithoutLines = { ...failedMolliePayment, lines: [] } as unknown as MolliePayment;
+
+    const actions = await createFailedPaymentLinkActions(ctPayment(), paymentWithoutLines);
+
+    expect(sentRequestBody()).not.toHaveProperty('lines');
+    expect(actions).toEqual(linkFieldActions);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'SCTM - createFailedPaymentLinkActions - cart lines do not match the amount, payment ct-payment-id',
+    );
+  });
+
+  it('should create the link from the payment data when the cart cannot be read', async () => {
+    (getCartFromPayment as jest.Mock).mockReturnValue(Promise.reject(new CustomError(400, 'no cart')));
+    const paymentWithoutShippingAddress = {
+      ...failedMolliePayment,
+      shippingAddress: undefined,
+    } as unknown as MolliePayment;
+
+    const actions = await createFailedPaymentLinkActions(ctPayment(), paymentWithoutShippingAddress);
+
+    expect(sentRequestBody()).not.toHaveProperty('shippingAddress');
+    expect(sentRequestBody()).toEqual(expect.objectContaining({ lines: [productLine], billingAddress }));
+    expect(actions).toEqual(linkFieldActions);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'SCTM - createFailedPaymentLinkActions - cart not readable, payment ct-payment-id',
+      expect.anything(),
+    );
+  });
+
   it('should store a readable error when Mollie rejects the link', async () => {
     (createMolliePaymentLink as jest.Mock).mockReturnValue(
-      Promise.reject(new CustomError(400, 'SCTM - createMolliePaymentLink - error: The amount is invalid')),
+      Promise.reject(new CustomError(400, 'The amount is invalid (field: amount)')),
     );
 
     const actions = await createFailedPaymentLinkActions(ctPayment(), failedMolliePayment);
 
-    expect(actions).toEqual([
-      errorAction('Payment link could not be created: SCTM - createMolliePaymentLink - error: The amount is invalid'),
-    ]);
+    expect(actions).toEqual([errorAction('Payment link could not be created: The amount is invalid (field: amount)')]);
   });
 
   it('should store a generic error for unexpected errors of the link call', async () => {
@@ -403,36 +528,26 @@ describe('handleRecreatePaymentLink', () => {
     (getMolliePaymentLink as jest.Mock).mockReturnValue(
       Promise.resolve({ ...expiredLink, archived: false, expiresAt: '2026-12-20T10:00:00+00:00' }),
     );
-    (archiveMolliePaymentLink as jest.Mock).mockReturnValue(
-      Promise.reject(new CustomError(400, 'SCTM - archiveMolliePaymentLink - error: Not allowed')),
-    );
+    (archiveMolliePaymentLink as jest.Mock).mockReturnValue(Promise.reject(new CustomError(400, 'Not allowed')));
 
     const response = await handleRecreatePaymentLink(ctPayment(storedLinkFields('2026-12-01T10:00:00.000Z')));
 
     expect(response).toEqual({
       statusCode: 200,
-      actions: [
-        resetRecreateAction,
-        errorAction('The old payment link could not be archived: SCTM - archiveMolliePaymentLink - error: Not allowed'),
-      ],
+      actions: [resetRecreateAction, errorAction('The old payment link could not be archived: Not allowed')],
     });
     expect(createMolliePaymentLink).not.toHaveBeenCalled();
   });
 
   it('should store a readable error and reset the field when Mollie rejects the new link', async () => {
     (getMolliePaymentLink as jest.Mock).mockReturnValue(Promise.resolve(expiredLink));
-    (createMolliePaymentLink as jest.Mock).mockReturnValue(
-      Promise.reject(new CustomError(400, 'SCTM - createMolliePaymentLink - error: Invalid')),
-    );
+    (createMolliePaymentLink as jest.Mock).mockReturnValue(Promise.reject(new CustomError(400, 'Invalid')));
 
     const response = await handleRecreatePaymentLink(ctPayment(storedLinkFields('2026-12-01T10:00:00.000Z')));
 
     expect(response).toEqual({
       statusCode: 200,
-      actions: [
-        resetRecreateAction,
-        errorAction('Payment link could not be created: SCTM - createMolliePaymentLink - error: Invalid'),
-      ],
+      actions: [resetRecreateAction, errorAction('Payment link could not be created: Invalid')],
     });
   });
 
@@ -468,12 +583,10 @@ describe('handleRecreatePaymentLink', () => {
   });
 
   it('should reject the extension call when the expired link cannot be read from Mollie', async () => {
-    (getMolliePaymentLink as jest.Mock).mockReturnValue(
-      Promise.reject(new CustomError(400, 'SCTM - getMolliePaymentLink - error: Not found')),
-    );
+    (getMolliePaymentLink as jest.Mock).mockReturnValue(Promise.reject(new CustomError(400, 'Not found')));
 
     await expect(handleRecreatePaymentLink(ctPayment(storedLinkFields('2026-12-01T10:00:00.000Z')))).rejects.toThrow(
-      'SCTM - getMolliePaymentLink - error: Not found',
+      'Not found',
     );
     expect(createMolliePaymentLink).not.toHaveBeenCalled();
   });

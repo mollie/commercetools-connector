@@ -2,16 +2,19 @@ import { afterEach, beforeEach, describe, test, expect, it, jest } from '@jest/g
 import {
   createCartUpdateActions,
   createMollieCreatePaymentParams,
+  createMollieAddressFromCart,
   createMollieLineForAdditionalAmount,
+  createMollieLinesFromCart,
   createMolliePaymentLinkParams,
   createPaymentLinkIdempotencyKey,
   createPaymentLinkWebhookUrl,
   mapCommercetoolsPaymentCustomFieldsToMollieListParams,
   removeSurchargeFromLinkSource,
 } from '../../src/utils/map.utils';
-import { Cart, Payment } from '@commercetools/platform-sdk';
+import { Cart, CentPrecisionMoney, Payment } from '@commercetools/platform-sdk';
 import { MethodEnum } from 'mollie-api-typescript/models';
 import {
+  MOLLIE_DISCOUNT_LINE_DESCRIPTION,
   MOLLIE_SHIPPING_LINE_DESCRIPTION,
   MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM,
   MOLLIE_SURCHARGE_LINE_DESCRIPTION,
@@ -1617,5 +1620,134 @@ describe('Test payment link mapping', () => {
 
     expect(result.lines).toBeUndefined();
     expect(result.amount).toEqual({ currency: 'EUR', value: '10.00' });
+  });
+});
+
+describe('Test cart mapping for payment links', () => {
+  const eur = (centAmount: number) => ({ type: 'centPrecision', currencyCode: 'EUR', centAmount, fractionDigits: 2 });
+  const taxRate = { amount: 0.19 };
+
+  const cart = {
+    locale: 'de',
+    lineItems: [
+      {
+        name: { en: 'Shirt', de: 'Hemd' },
+        variant: { sku: 'SKU-1' },
+        quantity: 3,
+        totalPrice: eur(1681),
+        taxedPrice: { totalGross: eur(2000) },
+        taxRate,
+      },
+    ],
+    customLineItems: [
+      { name: { en: 'Gift wrap' }, quantity: 1, totalPrice: eur(500), taxedPrice: { totalGross: eur(500) }, taxRate },
+      { key: MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM, name: { en: 'Surcharge' }, quantity: 1, totalPrice: eur(200) },
+    ],
+    shippingInfo: { price: eur(496), taxedPrice: { totalGross: eur(590) }, taxRate },
+    discountOnTotalPrice: { discountedAmount: eur(84), discountedGrossAmount: eur(100) },
+  } as unknown as Cart;
+
+  it('createMollieLinesFromCart should map line items, custom line items, shipping and the total discount', () => {
+    expect(createMollieLinesFromCart(cart, eur(2990) as CentPrecisionMoney)).toStrictEqual([
+      {
+        description: 'Hemd',
+        quantity: 3,
+        unitPrice: { currency: 'EUR', value: '6.67' },
+        discountAmount: { currency: 'EUR', value: '0.01' },
+        totalAmount: { currency: 'EUR', value: '20.00' },
+        vatRate: '19.00',
+        vatAmount: { currency: 'EUR', value: '3.19' },
+        sku: 'SKU-1',
+      },
+      {
+        description: 'Gift wrap',
+        quantity: 1,
+        unitPrice: { currency: 'EUR', value: '5.00' },
+        totalAmount: { currency: 'EUR', value: '5.00' },
+        vatRate: '19.00',
+        vatAmount: { currency: 'EUR', value: '0.80' },
+      },
+      {
+        type: 'shipping_fee',
+        description: MOLLIE_SHIPPING_LINE_DESCRIPTION,
+        quantity: 1,
+        unitPrice: { currency: 'EUR', value: '5.90' },
+        totalAmount: { currency: 'EUR', value: '5.90' },
+        vatRate: '19.00',
+        vatAmount: { currency: 'EUR', value: '0.94' },
+      },
+      {
+        type: 'discount',
+        description: MOLLIE_DISCOUNT_LINE_DESCRIPTION,
+        quantity: 1,
+        unitPrice: { currency: 'EUR', value: '-1.00' },
+        totalAmount: { currency: 'EUR', value: '-1.00' },
+      },
+    ]);
+  });
+
+  it('createMollieLinesFromCart should use net prices without vat when the cart has no taxes', () => {
+    const untaxedCart = {
+      lineItems: [{ name: { en: 'Shirt' }, quantity: 2, totalPrice: eur(1000) }],
+      customLineItems: [],
+    } as unknown as Cart;
+
+    expect(createMollieLinesFromCart(untaxedCart, eur(1000) as CentPrecisionMoney)).toStrictEqual([
+      {
+        description: 'Shirt',
+        quantity: 2,
+        unitPrice: { currency: 'EUR', value: '5.00' },
+        totalAmount: { currency: 'EUR', value: '10.00' },
+      },
+    ]);
+  });
+
+  it('createMollieLinesFromCart should return undefined when the lines do not add up to the amount', () => {
+    expect(createMollieLinesFromCart(cart, eur(3000) as CentPrecisionMoney)).toBeUndefined();
+  });
+
+  it('createMollieAddressFromCart should map a commercetools address', () => {
+    expect(
+      createMollieAddressFromCart(
+        {
+          firstName: 'Jane',
+          lastName: 'Doe',
+          company: 'ACME',
+          streetName: 'Main St',
+          streetNumber: '1',
+          additionalStreetInfo: 'Floor 2',
+          postalCode: '1000 AA',
+          city: 'Amsterdam',
+          region: 'NH',
+          country: 'NL',
+          phone: '+31000000000',
+          email: 'jane@example.com',
+        },
+        'fallback@example.com',
+      ),
+    ).toStrictEqual({
+      givenName: 'Jane',
+      familyName: 'Doe',
+      organizationName: 'ACME',
+      streetAndNumber: 'Main St 1',
+      streetAdditionalInfo: 'Floor 2',
+      postalCode: '1000 AA',
+      city: 'Amsterdam',
+      region: 'NH',
+      country: 'NL',
+      phone: '+31000000000',
+      email: 'jane@example.com',
+    });
+  });
+
+  it('createMollieAddressFromCart should use the fallback email and drop empty fields', () => {
+    expect(createMollieAddressFromCart({ country: 'DE' }, 'fallback@example.com')).toStrictEqual({
+      country: 'DE',
+      email: 'fallback@example.com',
+    });
+  });
+
+  it('createMollieAddressFromCart should return undefined without an address', () => {
+    expect(createMollieAddressFromCart(undefined, 'fallback@example.com')).toBeUndefined();
   });
 });

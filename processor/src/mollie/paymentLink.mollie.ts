@@ -6,18 +6,21 @@ import CustomError from '../errors/custom.error';
 import { logger } from '../utils/logger.utils';
 import { toErrorLog } from '../utils/error.utils';
 
+const UNKNOWN_ERROR_MESSAGE = 'Mollie did not answer as expected.';
+
 const describeMollieError = (error: MollieApiError): string =>
-  error.field ? `${error.detail}, field: ${error.field}` : error.detail;
+  error.field ? `${error.detail} (field: ${error.field})` : error.detail;
 
 const throwAsCustomError = (operation: string, error: unknown): never => {
-  const errorMessage =
-    error instanceof MollieApiError
-      ? `SCTM - ${operation} - error: ${describeMollieError(error)}`
-      : `SCTM - ${operation} - failed with unknown errors`;
+  if (!(error instanceof MollieApiError)) {
+    logger.error(`SCTM - ${operation} - failed with unknown errors`, { error: toErrorLog(error) });
+    throw new CustomError(400, UNKNOWN_ERROR_MESSAGE);
+  }
 
-  logger.error(errorMessage, { error: toErrorLog(error) });
+  const readableMessage = describeMollieError(error);
+  logger.error(`SCTM - ${operation} - error: ${readableMessage}`, { error: toErrorLog(error) });
 
-  throw new CustomError(400, errorMessage);
+  throw new CustomError(400, readableMessage);
 };
 
 const callMollie = async <T>(operation: string, call: () => Promise<T>): Promise<T> => {

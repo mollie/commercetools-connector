@@ -1,12 +1,13 @@
 import {
   CustomFields,
+  MOLLIE_DISCOUNT_LINE_DESCRIPTION,
   MOLLIE_SHIPPING_LINE_DESCRIPTION,
   MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM,
   MOLLIE_SURCHARGE_LINE_DESCRIPTION,
 } from './constant.utils';
 import { logger } from './logger.utils';
 import { toErrorLog } from './error.utils';
-import { calculateDueDate, makeMollieAmount } from './mollie.utils';
+import { calculateDueDate, convertCTToMollieAmountValue, makeMollieAmount } from './mollie.utils';
 import {
   CustomPaymentMethod,
   MethodsListParams,
@@ -16,11 +17,15 @@ import {
   PaymentLinkSource,
 } from '../types/mollie.types';
 import {
+  BaseAddress,
   Cart,
   CartUpdateAction,
   CentPrecisionMoney,
+  LocalizedString,
   Payment,
   TaxCategoryResourceIdentifier,
+  TaxRate,
+  TypedMoney,
 } from '@commercetools/platform-sdk';
 import CustomError from '../errors/custom.error';
 import { MethodEnum } from 'mollie-api-typescript/models';
@@ -282,6 +287,115 @@ export const removeSurchargeFromLinkSource = (
   amount: makeMollieAmount(amountPlanned),
   lines: source.lines?.filter((line) => !isSurchargeLine(line)),
 });
+
+type CartLine = {
+  type?: string;
+  description: string;
+  quantity: number;
+  total: TypedMoney;
+  taxRate?: TaxRate;
+  sku?: string;
+};
+
+const toMollieAmount = (money: TypedMoney, centAmount: number) => ({
+  currency: money.currencyCode,
+  value: convertCTToMollieAmountValue(centAmount, money.fractionDigits),
+});
+
+const localizedName = (name: LocalizedString, locale?: string): string =>
+  (locale && name[locale]) || Object.values(name)[0];
+
+const grossTotal = (item: { totalPrice: TypedMoney; taxedPrice?: { totalGross: TypedMoney } }): TypedMoney =>
+  item.taxedPrice?.totalGross ?? item.totalPrice;
+
+const collectCartLines = (cart: Cart): CartLine[] => {
+  const lines: CartLine[] = [
+    ...cart.lineItems.map((item) => ({
+      description: localizedName(item.name, cart.locale),
+      quantity: item.quantity,
+      total: grossTotal(item),
+      taxRate: item.taxRate,
+      sku: item.variant?.sku,
+    })),
+    ...cart.customLineItems
+      .filter((item) => item.key !== MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM)
+      .map((item) => ({
+        description: localizedName(item.name, cart.locale),
+        quantity: item.quantity,
+        total: grossTotal(item),
+        taxRate: item.taxRate,
+      })),
+  ];
+
+  const shipping = cart.shippingInfo;
+  if (shipping) {
+    lines.push({
+      type: 'shipping_fee',
+      description: MOLLIE_SHIPPING_LINE_DESCRIPTION,
+      quantity: 1,
+      total: shipping.taxedPrice?.totalGross ?? shipping.discountedPrice?.value ?? shipping.price,
+      taxRate: shipping.taxRate,
+    });
+  }
+
+  const discount = cart.discountOnTotalPrice;
+  if (discount) {
+    const amount = discount.discountedGrossAmount ?? discount.discountedAmount;
+    lines.push({
+      type: 'discount',
+      description: MOLLIE_DISCOUNT_LINE_DESCRIPTION,
+      quantity: 1,
+      total: { ...amount, centAmount: -amount.centAmount },
+    });
+  }
+
+  return lines;
+};
+
+const toMollieLine = ({ type, description, quantity, total, taxRate, sku }: CartLine): object => {
+  const unitCents = Math.ceil(total.centAmount / quantity);
+  const discountCents = unitCents * quantity - total.centAmount;
+  const vatCents = taxRate && Math.round((total.centAmount * taxRate.amount) / (1 + taxRate.amount));
+
+  return removeEmptyProperties({
+    type,
+    description,
+    quantity,
+    unitPrice: toMollieAmount(total, unitCents),
+    discountAmount: discountCents ? toMollieAmount(total, discountCents) : undefined,
+    totalAmount: toMollieAmount(total, total.centAmount),
+    vatRate: taxRate ? (taxRate.amount * 100).toFixed(2) : undefined,
+    vatAmount: vatCents === undefined ? undefined : toMollieAmount(total, vatCents),
+    sku,
+  });
+};
+
+export const createMollieLinesFromCart = (cart: Cart, amountPlanned: CentPrecisionMoney): object[] | undefined => {
+  const lines = collectCartLines(cart);
+  const linesTotal = lines.reduce((sum, line) => sum + line.total.centAmount, 0);
+
+  return linesTotal === amountPlanned.centAmount ? lines.map(toMollieLine) : undefined;
+};
+
+export const createMollieAddressFromCart = (address?: BaseAddress, fallbackEmail?: string): object | undefined => {
+  if (!address) {
+    return undefined;
+  }
+
+  return removeEmptyProperties({
+    givenName: address.firstName,
+    familyName: address.lastName,
+    organizationName: address.company,
+    streetAndNumber: [address.streetName, address.streetNumber].filter(Boolean).join(' '),
+    streetAdditionalInfo: address.additionalStreetInfo,
+    postalCode: address.postalCode,
+    city: address.city,
+    region: address.region ?? address.state,
+    country: address.country,
+    phone: address.phone ?? address.mobile,
+    email: address.email ?? fallbackEmail,
+  });
+};
 
 export const createCartUpdateActions = (
   cart: Cart,

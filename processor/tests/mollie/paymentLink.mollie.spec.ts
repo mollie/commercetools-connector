@@ -70,10 +70,10 @@ describe('createMolliePaymentLink', () => {
     await expect(promise).rejects.toBeInstanceOf(CustomError);
     await expect(promise).rejects.toMatchObject({
       statusCode: 400,
-      message: 'SCTM - createMolliePaymentLink - error: The amount is invalid, field: amount',
+      message: 'The amount is invalid (field: amount)',
     });
     expect(logger.error).toHaveBeenCalledWith(
-      'SCTM - createMolliePaymentLink - error: The amount is invalid, field: amount',
+      'SCTM - createMolliePaymentLink - error: The amount is invalid (field: amount)',
       { error: { message: 'The amount is invalid', field: 'amount' } },
     );
   });
@@ -84,7 +84,10 @@ describe('createMolliePaymentLink', () => {
 
     await expect(createMolliePaymentLink(createParams)).rejects.toMatchObject({
       statusCode: 400,
-      message: 'SCTM - createMolliePaymentLink - failed with unknown errors',
+      message: 'Mollie did not answer as expected.',
+    });
+    expect(logger.error).toHaveBeenCalledWith('SCTM - createMolliePaymentLink - failed with unknown errors', {
+      error: expect.anything(),
     });
   });
 });
@@ -110,7 +113,7 @@ describe('getMolliePaymentLink', () => {
 
     await expect(getMolliePaymentLink('pl_12345')).rejects.toMatchObject({
       statusCode: 400,
-      message: 'SCTM - getMolliePaymentLink - error: Not found',
+      message: 'Not found',
     });
   });
 });
@@ -146,7 +149,7 @@ describe('listMolliePaymentLinkPayments', () => {
 
     await expect(listMolliePaymentLinkPayments('pl_12345')).rejects.toMatchObject({
       statusCode: 400,
-      message: 'SCTM - listMolliePaymentLinkPayments - error: Not found',
+      message: 'Not found',
     });
   });
 });
@@ -174,7 +177,7 @@ describe('archiveMolliePaymentLink', () => {
 
     await expect(archiveMolliePaymentLink('pl_12345')).rejects.toMatchObject({
       statusCode: 400,
-      message: 'SCTM - archiveMolliePaymentLink - error: Not found',
+      message: 'Not found',
     });
   });
 });
