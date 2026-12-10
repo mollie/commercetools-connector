@@ -7,7 +7,6 @@ import {
   Payment,
   PaymentUpdateAction,
   ShippingMethod,
-  TaxCategory,
 } from '@commercetools/platform-sdk';
 import { HttpDestination } from '@commercetools/platform-sdk/dist/declarations/src/generated/models/extension';
 import { PaymentResponse as MPayment, PaymentResponseStatus } from 'mollie-api-typescript/models';
@@ -55,7 +54,6 @@ import { getPaymentById as getCTPaymentById, updatePayment } from '../commerceto
 import {
   getShippingMethodsMatchingCart,
   getShippingMethodsMatchingCartLocation,
-  getTaxCategoryById,
 } from '../commercetools/shippingMethod.commercetools';
 import { addInterfaceInteraction, setCustomFields } from '../commercetools/action.commercetools';
 import CustomError from '../errors/custom.error';
@@ -415,36 +413,8 @@ const unsupported = (detail: string): ShippingCallbackResponse => ({
   body: { type: 'unsupported-address', detail },
 });
 
-/**
- * Loads each tax category once per callback; undefined if it cannot be read (no `view_tax_categories` scope).
- */
-const createTaxCategoryLoader = () => {
-  const taxCategories = new Map<string, Promise<TaxCategory | undefined>>();
-
-  return (id: string): Promise<TaxCategory | undefined> => {
-    if (!taxCategories.has(id)) {
-      taxCategories.set(
-        id,
-        getTaxCategoryById(id).catch((error: any) => {
-          logger.warn(
-            `${EXPRESS_LOG_PREFIX} - Tax category ${id} could not be read, shipping price taken as configured`,
-            {
-              error: error?.message,
-            },
-          );
-          return undefined;
-        }),
-      );
-    }
-
-    return taxCategories.get(id) as Promise<TaxCategory | undefined>;
-  };
-};
-
-const createPartialShippingAddress = (
-  shippingAddress: ShippingCallbackRequest['shippingAddress'],
-  state: string | undefined,
-): BaseAddress => {
+const createPartialShippingAddress = (shippingAddress: ShippingCallbackRequest['shippingAddress']): BaseAddress => {
+  const state = shippingAddress.region?.trim();
   const address: BaseAddress = {
     country: shippingAddress.country,
     state,
@@ -458,19 +428,15 @@ const createPartialShippingAddress = (
 
 /**
  * `dedicated` writes the wallet address to the cart, so address predicates apply; `shared` leaves the cart unchanged.
- * No retry without state: commercetools falls back to country-wide zones itself.
  */
 const findShippingMethods = async (
   cart: Cart,
   cartMode: ExpressCartMode | undefined,
-  shippingAddress: ShippingCallbackRequest['shippingAddress'],
-  state: string | undefined,
+  address: BaseAddress,
 ): Promise<{ cart: Cart; shippingMethods: ShippingMethod[] }> => {
   if (cartMode === 'dedicated' && cart.cartState === 'Active') {
     try {
-      const updatedCart = await updateCartWithRetry(cart, [
-        { action: 'setShippingAddress', address: createPartialShippingAddress(shippingAddress, state) },
-      ]);
+      const updatedCart = await updateCartWithRetry(cart, [{ action: 'setShippingAddress', address }]);
 
       return { cart: updatedCart, shippingMethods: await getShippingMethodsMatchingCart(updatedCart.id) };
     } catch (error: any) {
@@ -483,21 +449,19 @@ const findShippingMethods = async (
 
   return {
     cart,
-    shippingMethods: await getShippingMethodsMatchingCartLocation(cart.id, shippingAddress.country, state),
+    shippingMethods: await getShippingMethodsMatchingCartLocation(cart.id, address.country, address.state),
   };
 };
 
 /**
  * Prices a method like the cart will after `setShippingMethod`: matching tier, `freeAbove`, tax on net rates.
  */
-const getShippingOption = async (
+const getShippingOption = (
   cart: Cart,
   shippingMethod: ShippingMethod,
-  country: string,
-  state: string | undefined,
-  loadTaxCategory: (id: string) => Promise<TaxCategory | undefined>,
-): Promise<ShippingCallbackOption | undefined> => {
-  const rate = getMatchingShippingRate(shippingMethod, cart.totalPrice.currencyCode);
+  address: BaseAddress,
+): ShippingCallbackOption | undefined => {
+  const rate = getMatchingShippingRate(shippingMethod);
   const centAmount = rate ? getShippingRateCentAmount(rate, getCartValueCentAmount(cart)) : undefined;
 
   if (!rate || centAmount === undefined) {
@@ -506,17 +470,20 @@ const getShippingOption = async (
   }
 
   let grossCentAmount = centAmount;
-  const taxCategoryId = shippingMethod.taxCategory?.id;
 
-  if (cart.taxMode === 'Platform' && taxCategoryId) {
-    const taxCategory = await loadTaxCategory(taxCategoryId);
+  if (cart.taxMode === 'Platform' && shippingMethod.taxCategory) {
+    const taxCategory = shippingMethod.taxCategory.obj;
 
-    if (taxCategory) {
-      const taxRate = findShippingTaxRate(taxCategory, country, state);
+    if (!taxCategory) {
+      logger.warn(
+        `${EXPRESS_LOG_PREFIX} - Tax category of shipping method ${shippingMethod.id} not expanded, shipping price taken as configured`,
+      );
+    } else {
+      const taxRate = findShippingTaxRate(taxCategory, address.country, address.state);
 
       if (!taxRate) {
         logger.warn(
-          `${EXPRESS_LOG_PREFIX} - Shipping method ${shippingMethod.id} has no tax rate for ${country}, not offered`,
+          `${EXPRESS_LOG_PREFIX} - Shipping method ${shippingMethod.id} has no tax rate for ${address.country}, not offered`,
         );
         return undefined;
       }
@@ -556,22 +523,16 @@ export const handleExpressShippingCallback = async (
     throw new CustomError(404, `${EXPRESS_LOG_PREFIX} - Unknown session`);
   }
 
-  const state = shippingAddress.region?.trim() || undefined;
+  const address = createPartialShippingAddress(shippingAddress);
   const { cart, shippingMethods } = await findShippingMethods(
     await getCartFromPayment(ctPayment.id),
     session.cartMode,
-    shippingAddress,
-    state,
+    address,
   );
 
-  const loadTaxCategory = createTaxCategoryLoader();
-  const options = (
-    await Promise.all(
-      shippingMethods.map((shippingMethod) =>
-        getShippingOption(cart, shippingMethod, shippingAddress.country, state, loadTaxCategory),
-      ),
-    )
-  ).filter((option) => option !== undefined);
+  const options = shippingMethods
+    .map((shippingMethod) => getShippingOption(cart, shippingMethod, address))
+    .filter((option) => option !== undefined);
 
   if (!options.length) {
     return unsupported(`No shipping method available for ${shippingAddress.country}`);

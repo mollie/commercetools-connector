@@ -20,7 +20,6 @@ import {
   EXPRESS_SHIPPING_OPTIONS_PATH,
   EXPRESS_SHIPPING_REFERENCE_PREFIX,
   EXPRESS_LOG_PREFIX,
-  MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM,
 } from './constant.utils';
 import {
   ExpressRequiredCustomerDetail,
@@ -205,9 +204,6 @@ const mapMollieAddressToCTAddress = (address: MollieAddress, email?: string): Ba
   ) as BaseAddress;
 };
 
-/**
- * PayPal sends only the email as billing data, then the shipping address is used as billing address.
- */
 export const getExpressAddresses = (
   billingAddress?: MollieAddress,
   shippingAddress?: MollieAddress,
@@ -218,6 +214,7 @@ export const getExpressAddresses = (
     : undefined;
 
   let billing: BaseAddress | undefined;
+
   if (hasStreet(billingAddress)) {
     billing = mapMollieAddressToCTAddress(billingAddress as MollieAddress, email);
   } else if (hasStreet(shippingAddress)) {
@@ -265,16 +262,10 @@ export const isValidShippingCallbackRequest = (body: unknown): body is ShippingC
   );
 };
 
-/**
- * Cart value for `freeAbove`, without the Mollie surcharge line.
- */
 export const getCartValueCentAmount = (cart: Cart): number => {
-  const lineItems = cart.lineItems.reduce((sum, item) => sum + item.totalPrice.centAmount, 0);
-  const customLineItems = cart.customLineItems
-    .filter((item) => item.slug !== MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM)
-    .reduce((sum, item) => sum + item.totalPrice.centAmount, 0);
+  const shipping = cart.shippingInfo?.discountedPrice?.value ?? cart.shippingInfo?.price;
 
-  return lineItems + customLineItems;
+  return cart.totalPrice.centAmount - (shipping?.centAmount ?? 0);
 };
 
 const getLocalizedName = (shippingMethod: ShippingMethod, locale?: string): string => {
@@ -290,10 +281,11 @@ const getLocalizedName = (shippingMethod: ShippingMethod, locale?: string): stri
   return shippingMethod.name;
 };
 
-export const getMatchingShippingRate = (shippingMethod: ShippingMethod, currency: string): ShippingRate | undefined =>
+// The matching endpoints return exactly one rate with `isMatching`, in the cart currency
+export const getMatchingShippingRate = (shippingMethod: ShippingMethod): ShippingRate | undefined =>
   shippingMethod.zoneRates
     .flatMap((zoneRate) => zoneRate.shippingRates)
-    .find((shippingRate) => shippingRate.isMatching && shippingRate.price.currencyCode === currency);
+    .find((shippingRate) => shippingRate.isMatching);
 
 /**
  * commercetools marks the matching tier but returns configured prices, so tier price and `freeAbove` are applied

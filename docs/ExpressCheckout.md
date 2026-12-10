@@ -93,7 +93,7 @@ In both modes:
 
 - Shipping method predicates are evaluated against the cart. With `shared`, predicates on the shipping address see the address stored on the cart, not the wallet address, so such methods are offered only if they match the cart's current address.
 - A zone location with a state matches only if the wallet region equals the state exactly (case-sensitive), for example `CO` does not match `Colorado`. Otherwise commercetools uses the zone without state for the country. The cart gets the same value as `state` after payment.
-- The matching tier (`CartValue`, `CartScore`, `CartClassification`) and `freeAbove` are applied. Methods whose matching tier uses a price function are not offered.
+- The matching tier (`CartValue`, `CartScore`, `CartClassification`) and `freeAbove` are applied; like commercetools, `freeAbove` is compared with the cart total without shipping costs. Methods whose matching tier uses a price function are not offered.
 - With tax mode `Platform`, the shipping tax is added to net rates using the method's tax category for the wallet's country and region. Methods without a tax rate for the country are not offered. With other tax modes the configured price is used.
 - The option reference is `key:<shipping method key>`, or `id:<shipping method id>` without key.
 
@@ -115,10 +115,6 @@ The connector records an interface interaction on the payment instead of failing
 | expressAmountMismatch    | Cart total after the write back differs from the paid amount                                                                                                                                                                                                                                                              |
 | expressWriteBackFailed   | The cart could not be updated. `step` in the response names the failed update: `customerData` (email, addresses) or `shippingMethod`, for example with external tax mode or a method that no longer matches. Without `step` the cart was not found or is no longer active. A version conflict on the cart is retried once |
 | expressUnreadableSession | `sctm_express_session_response` could not be parsed. No transaction is added; check the Mollie payment and book or refund it                                                                                                                                                                                              |
-
-**Required API client scope**
-
-Dynamic shipping needs `view_shipping_methods` and `view_tax_categories` in addition to the scopes the connector already uses (`manage_payments`, `manage_orders`, `manage_types`, `manage_extensions`, `view_key_value_documents`, `view_project_settings`). Without `view_tax_categories` the configured shipping price is used, which is wrong for net rates.
 
 **Apple Pay**
 

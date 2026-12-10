@@ -18,7 +18,6 @@ import {
   parseExpressSessionRequest,
   parseShippingReference,
 } from '../../src/utils/express.utils';
-import { MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM } from '../../src/utils/constant.utils';
 import { ExpressSessionRequest } from '../../src/types/express.types';
 
 const line = {
@@ -263,29 +262,32 @@ describe('Test express.utils.ts', () => {
   });
 
   describe('getCartValueCentAmount', () => {
-    it('should sum line items and custom line items without the surcharge', () => {
-      const value = getCartValueCentAmount(
-        cart({
-          lineItems: [{ totalPrice: { centAmount: 1000 } }, { totalPrice: { centAmount: 500 } }],
-          customLineItems: [
-            { slug: 'gift-wrap', totalPrice: { centAmount: 200 } },
-            { slug: MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM, totalPrice: { centAmount: 99 } },
-          ],
-        } as unknown as Partial<Cart>),
-      );
+    it('should take the cart total without shipping costs', () => {
+      expect(
+        getCartValueCentAmount(cart({ totalPrice: { currencyCode: 'EUR', centAmount: 1700 } } as Partial<Cart>)),
+      ).toBe(1700);
+    });
 
-      expect(value).toBe(1700);
+    it('should subtract the (discounted) shipping price already on the cart', () => {
+      const withShipping = (shippingInfo: unknown) =>
+        cart({ totalPrice: { currencyCode: 'EUR', centAmount: 2000 }, shippingInfo } as unknown as Partial<Cart>);
+
+      expect(getCartValueCentAmount(withShipping({ price: { centAmount: 495 } }))).toBe(1505);
+      expect(
+        getCartValueCentAmount(
+          withShipping({ price: { centAmount: 495 }, discountedPrice: { value: { centAmount: 0 } } }),
+        ),
+      ).toBe(2000);
     });
   });
 
   describe('getMatchingShippingRate', () => {
-    it('should return the matching rate in the currency', () => {
-      expect(getMatchingShippingRate(shippingMethod({}), 'EUR')?.price.centAmount).toBe(495);
+    it('should return the matching rate', () => {
+      expect(getMatchingShippingRate(shippingMethod({}))?.price.centAmount).toBe(495);
     });
 
-    it('should skip rates in other currencies or not matching', () => {
-      expect(getMatchingShippingRate(shippingMethod({}), 'CHF')).toBeUndefined();
-      expect(getMatchingShippingRate(shippingMethod({ isMatching: false }), 'EUR')).toBeUndefined();
+    it('should return undefined without a matching rate', () => {
+      expect(getMatchingShippingRate(shippingMethod({ isMatching: false }))).toBeUndefined();
     });
   });
 

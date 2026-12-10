@@ -13,7 +13,6 @@ import { getPaymentById, updatePayment } from '../../src/commercetools/payment.c
 import {
   getShippingMethodsMatchingCart,
   getShippingMethodsMatchingCartLocation,
-  getTaxCategoryById,
 } from '../../src/commercetools/shippingMethod.commercetools';
 import { hashCallbackToken } from '../../src/utils/express.utils';
 
@@ -589,7 +588,11 @@ describe('Test express.service.ts', () => {
       id: 'sm-id',
       key: 'standard',
       name: 'Standard',
-      taxCategory: { typeId: 'tax-category', id: 'tax-id' },
+      taxCategory: {
+        typeId: 'tax-category',
+        id: 'tax-id',
+        obj: { id: 'tax-id', rates: [{ country: 'DE', amount: 0.19, includedInPrice: true }] },
+      },
       zoneRates: [
         {
           shippingRates: [
@@ -599,9 +602,9 @@ describe('Test express.service.ts', () => {
       ],
     };
 
-    const taxCategory = (includedInPrice: boolean) => ({
-      id: 'tax-id',
-      rates: [{ country: 'DE', amount: 0.19, includedInPrice }],
+    const withTaxRates = (rates: unknown[]) => ({
+      ...shippingMethod,
+      taxCategory: { typeId: 'tax-category', id: 'tax-id', obj: { id: 'tax-id', rates } },
     });
 
     const setup = (session = storedSession(), cartOverrides: Record<string, unknown> = {}) => {
@@ -611,7 +614,6 @@ describe('Test express.service.ts', () => {
       (getCartFromPayment as jest.Mock).mockReturnValue(
         Promise.resolve({ ...cart, taxMode: 'Platform', taxRoundingMode: 'HalfEven', ...cartOverrides }),
       );
-      (getTaxCategoryById as jest.Mock).mockReturnValue(Promise.resolve(taxCategory(true)));
     };
 
     const optionValues = (result: Awaited<ReturnType<typeof handleExpressShippingCallback>>) =>
@@ -682,46 +684,43 @@ describe('Test express.service.ts', () => {
       expect(updateCart).not.toHaveBeenCalled();
     });
 
-    it('should add the tax to net rates and load each tax category once', async () => {
+    it('should add the tax to net rates from the expanded tax category', async () => {
       setup();
-      (getTaxCategoryById as jest.Mock).mockReturnValue(Promise.resolve(taxCategory(false)));
       (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(
-        Promise.resolve([shippingMethod, { ...shippingMethod, id: 'sm-2', key: 'second' }]),
+        Promise.resolve([withTaxRates([{ country: 'DE', amount: 0.19, includedInPrice: false }])]),
       );
 
-      const result = await handleExpressShippingCallback(body, paymentId, callbackToken);
-
-      expect(optionValues(result)).toEqual(['5.89', '5.89']);
-      expect(getTaxCategoryById).toHaveBeenCalledTimes(1);
+      expect(optionValues(await handleExpressShippingCallback(body, paymentId, callbackToken))).toEqual(['5.89']);
     });
 
-    it('should use the configured price when the tax category cannot be read', async () => {
+    it('should use the configured price when the tax category is not expanded', async () => {
       setup();
-      (getTaxCategoryById as jest.Mock).mockReturnValue(Promise.reject(new Error('insufficient_scope')));
-      (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(Promise.resolve([shippingMethod]));
+      (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(
+        Promise.resolve([{ ...shippingMethod, taxCategory: { typeId: 'tax-category', id: 'tax-id' } }]),
+      );
 
       expect(optionValues(await handleExpressShippingCallback(body, paymentId, callbackToken))).toEqual(['4.95']);
     });
 
     it('should not calculate taxes for carts with external or disabled tax mode', async () => {
       setup(storedSession(), { taxMode: 'External' });
-      (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(Promise.resolve([shippingMethod]));
+      (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(
+        Promise.resolve([withTaxRates([{ country: 'DE', amount: 0.19, includedInPrice: false }])]),
+      );
 
       expect(optionValues(await handleExpressShippingCallback(body, paymentId, callbackToken))).toEqual(['4.95']);
-      expect(getTaxCategoryById).not.toHaveBeenCalled();
     });
 
     it('should skip methods without a tax rate for the country or without a price for the cart', async () => {
       setup();
-      (getTaxCategoryById as jest.Mock).mockReturnValue(Promise.resolve({ id: 'tax-id', rates: [] }));
       (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(
         Promise.resolve([
-          shippingMethod,
+          withTaxRates([]),
           {
             ...shippingMethod,
-            id: 'sm-chf',
+            id: 'sm-no-match',
             zoneRates: [
-              { shippingRates: [{ isMatching: true, price: { currencyCode: 'CHF', centAmount: 1 }, tiers: [] }] },
+              { shippingRates: [{ isMatching: false, price: { currencyCode: 'EUR', centAmount: 1 }, tiers: [] }] },
             ],
           },
         ]),

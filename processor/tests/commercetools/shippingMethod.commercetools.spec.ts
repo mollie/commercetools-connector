@@ -3,7 +3,6 @@ import { createApiRoot } from '../../src/client/create.client';
 import {
   getShippingMethodsMatchingCart,
   getShippingMethodsMatchingCartLocation,
-  getTaxCategoryById,
 } from '../../src/commercetools/shippingMethod.commercetools';
 
 jest.mock('../../src/client/create.client', () => ({
@@ -28,7 +27,9 @@ describe('Test shippingMethod.commercetools.ts', () => {
       const get = mockGet([{ id: 'sm-id' }]);
 
       expect(await getShippingMethodsMatchingCartLocation('cart-id', 'DE', 'NRW')).toEqual([{ id: 'sm-id' }]);
-      expect(get).toHaveBeenCalledWith({ queryArgs: { cartId: 'cart-id', country: 'DE', state: 'NRW' } });
+      expect(get).toHaveBeenCalledWith({
+        queryArgs: { cartId: 'cart-id', country: 'DE', state: 'NRW', expand: ['taxCategory'] },
+      });
     });
 
     it('should leave out the state when not given', async () => {
@@ -36,7 +37,7 @@ describe('Test shippingMethod.commercetools.ts', () => {
 
       await getShippingMethodsMatchingCartLocation('cart-id', 'DE');
 
-      expect(get).toHaveBeenCalledWith({ queryArgs: { cartId: 'cart-id', country: 'DE' } });
+      expect(get).toHaveBeenCalledWith({ queryArgs: { cartId: 'cart-id', country: 'DE', expand: ['taxCategory'] } });
     });
   });
 
@@ -50,19 +51,7 @@ describe('Test shippingMethod.commercetools.ts', () => {
       });
 
       expect(await getShippingMethodsMatchingCart('cart-id')).toEqual([{ id: 'sm-id' }]);
-      expect(get).toHaveBeenCalledWith({ queryArgs: { cartId: 'cart-id' } });
-    });
-  });
-
-  describe('getTaxCategoryById', () => {
-    it('should return the tax category', async () => {
-      const withId = jest.fn().mockReturnValue({
-        get: jest.fn().mockReturnValue({ execute: jest.fn().mockReturnValue({ body: { id: 'tax-id' } }) }),
-      });
-      (createApiRoot as jest.Mock).mockReturnValue({ taxCategories: jest.fn().mockReturnValue({ withId }) });
-
-      expect(await getTaxCategoryById('tax-id')).toEqual({ id: 'tax-id' });
-      expect(withId).toHaveBeenCalledWith({ ID: 'tax-id' });
+      expect(get).toHaveBeenCalledWith({ queryArgs: { cartId: 'cart-id', expand: ['taxCategory'] } });
     });
   });
 });
