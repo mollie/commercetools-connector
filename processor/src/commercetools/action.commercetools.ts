@@ -1,4 +1,4 @@
-import { v4 as uuid } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { createDateNowString } from '../utils/app.utils';
 import { CustomFields } from '../utils/constant.utils';
 import { CTTransactionState, CreateInterfaceInteractionParams } from '../types/commercetools.types';
@@ -37,7 +37,7 @@ export const setCustomFields = (fieldName: string, fieldValue: string) => {
  */
 export const addInterfaceInteraction = (params: CreateInterfaceInteractionParams) => {
   const { sctm_action_type, sctm_request, sctm_response, sctm_id, sctm_created_at } = params;
-  const interfaceInteractionId = sctm_id ?? uuid();
+  const interfaceInteractionId = sctm_id ?? randomUUID();
   const interfaceInteractionTimestamp = sctm_created_at ?? createDateNowString();
 
   return {

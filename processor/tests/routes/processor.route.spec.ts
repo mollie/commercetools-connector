@@ -1,23 +1,34 @@
 import { describe, it, jest, beforeEach, expect, afterEach } from '@jest/globals';
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, Router } from 'express';
 import webhookRouter from '../../src/routes/processor.route';
-import { logger } from '../../src/utils/logger.utils';
-import { createPaymentExtension, deletePaymentExtension } from '../../src/commercetools/extensions.commercetools';
-import {
-  createCustomPaymentType,
-  createCustomPaymentInterfaceInteractionType,
-  createCustomTransactionType,
-} from '../../src/commercetools/customFields.commercetools';
-jest.mock('../../src/commercetools/extensions.commercetools', () => ({
-  deletePaymentExtension: jest.fn(),
-  createPaymentExtension: jest.fn(),
-}));
+import { basicAuthMiddleware } from '../../src/middleware/basicAuth.middleware';
+import { readConfiguration } from '../../src/utils/config.utils';
+import { buildExtensionAuthorizationHeader } from '../../src/utils/extensionAuth.utils';
 
-jest.mock('../../src/commercetools/customFields.commercetools', () => ({
-  createCustomPaymentType: jest.fn(),
-  createCustomPaymentInterfaceInteractionType: jest.fn(),
-  createCustomTransactionType: jest.fn(),
-}));
+const getPostRootHandlers = (router: Router) =>
+  router.stack.find((layer) => layer.route?.path === '/')?.route?.stack.map((layer) => layer.handle) ?? [];
+
+const loadRouterWithAuthMode = (authMode: string) => {
+  const replacedAuthMode = jest.replaceProperty(process.env, 'AUTHENTICATION_MODE', authMode);
+  let loaded = {} as { router: Router; middleware: typeof basicAuthMiddleware };
+
+  try {
+    jest.isolateModules(() => {
+      loaded = {
+        router: jest.requireActual<typeof import('../../src/routes/processor.route')>(
+          '../../src/routes/processor.route',
+        ).default,
+        middleware: jest.requireActual<typeof import('../../src/middleware/basicAuth.middleware')>(
+          '../../src/middleware/basicAuth.middleware',
+        ).basicAuthMiddleware,
+      };
+    });
+  } finally {
+    replacedAuthMode.restore();
+  }
+
+  return loaded;
+};
 
 describe('Test src/route/processor.route.ts', () => {
   let req: Partial<Request>;
@@ -72,7 +83,7 @@ describe('Test src/route/processor.route.ts', () => {
       expect(layer).toBeDefined();
 
       //@ts-expect-error handler should be always available
-      const handler = layer.route.stack[0].handle;
+      const handler = layer.route.stack[1].handle;
 
       expect(handler).toBeDefined();
 
@@ -132,84 +143,72 @@ describe('Test src/route/processor.route.ts', () => {
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.send).not.toHaveBeenCalled();
     });
-  });
 
-  describe('POST /install/', () => {
-    it('should return 200 if hostname is provided', async () => {
-      const layer = webhookRouter.stack.find(
-        //@ts-expect-error route should be always available
-        (layer) => layer.route.path === '/install' && layer.route.methods.post,
-      );
-      expect(layer).toBeDefined();
+    it('should always run basicAuthMiddleware and return 401 without credentials', () => {
+      const [authHandler] = getPostRootHandlers(webhookRouter);
+      req = { headers: {} };
 
-      //@ts-expect-error handler should be always available
-      const handler = layer.route.stack[0].handle;
+      authHandler(req as Request, res as Response, next);
 
-      expect(handler).toBeDefined();
-
-      (createPaymentExtension as jest.Mock).mockReturnValueOnce(Promise.resolve());
-      (createCustomPaymentType as jest.Mock).mockReturnValueOnce(Promise.resolve());
-      (createCustomPaymentInterfaceInteractionType as jest.Mock).mockReturnValueOnce(Promise.resolve());
-      (createCustomTransactionType as jest.Mock).mockReturnValueOnce(Promise.resolve());
-
-      req = {
-        hostname: 'test.com',
-        secure: true,
-        protocol: 'https',
-      };
-
-      await handler(req as Request, res as Response, next);
-
-      expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.send).not.toHaveBeenCalled;
+      expect(authHandler).toBe(basicAuthMiddleware);
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(next).not.toHaveBeenCalled();
     });
 
-    it('should return 400 if hostname is not provided', async () => {
-      const layer = webhookRouter.stack.find(
-        //@ts-expect-error route should be always available
-        (layer) => layer.route.path === '/install' && layer.route.methods.post,
-      );
-      expect(layer).toBeDefined();
-
-      //@ts-expect-error handler should be always available
-      const handler = layer.route.stack[0].handle;
-
-      expect(handler).toBeDefined();
-
+    it('should return 401 for wrong credentials', () => {
+      const [authHandler] = getPostRootHandlers(webhookRouter);
       req = {
-        hostname: '',
-        secure: true,
-        protocol: 'https',
+        headers: { authorization: `Basic ${Buffer.from('wrong-id:wrong-secret').toString('base64')}` },
       };
 
-      await handler(req as Request, res as Response, next);
+      authHandler(req as Request, res as Response, next);
 
-      expect(logger.debug).toBeCalledTimes(1);
-      expect(logger.debug).toHaveBeenCalledWith('SCTM - install - Missing body parameters {extensionUrl}.');
-      expect(res.status).toHaveBeenCalledWith(400);
-      expect(res.send).not.toHaveBeenCalledWith();
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(res.json).toHaveBeenCalledWith({ error: 'Invalid credentials' });
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('should return 401 for the commercetools client ID and client secret', () => {
+      const [authHandler] = getPostRootHandlers(webhookRouter);
+      const { clientId, clientSecret } = readConfiguration().commerceTools;
+      req = {
+        headers: { authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}` },
+      };
+
+      authHandler(req as Request, res as Response, next);
+
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(res.json).toHaveBeenCalledWith({ error: 'Invalid credentials' });
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('should call next() for the extension callback secret', () => {
+      const [authHandler] = getPostRootHandlers(webhookRouter);
+      const { clientId, clientSecret } = readConfiguration().commerceTools;
+      req = {
+        headers: { authorization: buildExtensionAuthorizationHeader(clientId, clientSecret) },
+      };
+
+      authHandler(req as Request, res as Response, next);
+
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(res.status).not.toHaveBeenCalled();
+    });
+
+    it.each(['0', '1'])('should guard POST / with basicAuthMiddleware when AUTHENTICATION_MODE is %s', (authMode) => {
+      const { router, middleware } = loadRouterWithAuthMode(authMode);
+
+      const handlers = getPostRootHandlers(router);
+
+      expect(handlers).toHaveLength(2);
+      expect(handlers[0]).toBe(middleware);
     });
   });
 
-  describe('POST /uninstall/', () => {
-    it('should return 200', async () => {
-      const layer = webhookRouter.stack.find(
-        //@ts-expect-error route should be always available
-        (layer) => layer.route.path === '/uninstall' && layer.route.methods.post,
-      );
-      expect(layer).toBeDefined();
-
-      //@ts-expect-error handler should be always available
-      const handler = layer.route.stack[0].handle;
-
-      expect(handler).toBeDefined();
-
-      (deletePaymentExtension as jest.Mock).mockReturnValueOnce(Promise.resolve());
-
-      await handler(req as Request, res as Response, next);
-
-      expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.send).not.toHaveBeenCalledWith();
+  describe('removed install/uninstall routes', () => {
+    it.each(['/install', '/uninstall'])('should not register %s', (path) => {
+      const layer = webhookRouter.stack.find((layer) => layer.route?.path === path);
+      expect(layer).toBeUndefined();
     });
   });
 });

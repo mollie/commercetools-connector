@@ -24,7 +24,13 @@ import {
   CustomFields as CustomFieldName,
   MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM,
 } from '../../src/utils/constant.utils';
-import { Payment as molliePayment, PaymentStatus, Refund, RefundStatus } from '@mollie/api-client';
+import {
+  Payment as molliePayment,
+  PaymentRefundCreateParams,
+  PaymentStatus,
+  Refund,
+  RefundStatus,
+} from '@mollie/api-client';
 import {
   ChangeTransactionState,
   CTTransaction,
@@ -45,23 +51,23 @@ import { cancelPaymentRefund, createPaymentRefund, getPaymentRefund } from '../.
 import CustomError from '../../src/errors/custom.error';
 import { logger } from '../../src/utils/logger.utils';
 import { getPaymentByMolliePaymentId, updatePayment } from '../../src/commercetools/payment.commercetools';
-import { getPaymentExtension } from '../../src/commercetools/extensions.commercetools';
+import { getPaymentExtensionUrl } from '../../src/commercetools/extensions.commercetools';
 import { createCartUpdateActions, createMollieCreatePaymentParams } from '../../src/utils/map.utils';
 import { changeTransactionState } from '../../src/commercetools/action.commercetools';
 import { makeCTMoney, shouldRefundStatusUpdate } from '../../src/utils/mollie.utils';
 import { getCartFromPayment, updateCart } from '../../src/commercetools/cart.commercetools';
 import { calculateTotalSurchargeAmount } from '../../src/utils/app.utils';
 import { removeCartMollieCustomLineItem } from '../../src/service/cart.service';
-import { CreateParameters } from '@mollie/api-client/dist/types/binders/payments/refunds/parameters';
-import { CreateParameters as CreateCaptureParameters } from '@mollie/api-client/dist/types/binders/payments/captures/parameters';
+import { CreateCaptureParameters } from '../../src/types/mollie.types';
 
 const uuid = '5c8b0375-305a-4f19-ae8e-07806b101999';
-jest.mock('uuid', () => ({
-  v4: () => uuid,
+jest.mock('node:crypto', () => ({
+  ...jest.requireActual<typeof import('node:crypto')>('node:crypto'),
+  randomUUID: () => uuid,
 }));
 
 jest.mock('../../src/commercetools/extensions.commercetools', () => ({
-  getPaymentExtension: jest.fn(),
+  getPaymentExtensionUrl: jest.fn(),
 }));
 
 jest.mock('../../src/commercetools/payment.commercetools', () => ({
@@ -1344,11 +1350,7 @@ describe('Test handleCreatePayment', () => {
     (getCartFromPayment as jest.Mock).mockReturnValue(mockedCart);
     (getSingleMethodConfigObject as jest.Mock).mockReturnValueOnce(methodConfig);
     (createMolliePayment as jest.Mock).mockReturnValueOnce(molliePayment);
-    (getPaymentExtension as jest.Mock).mockReturnValueOnce({
-      destination: {
-        url: 'https://example.com',
-      },
-    });
+    (getPaymentExtensionUrl as jest.Mock).mockReturnValueOnce('https://example.com');
 
     (createMollieCreatePaymentParams as jest.Mock).mockReturnValueOnce({
       method: 'creditcard',
@@ -1502,7 +1504,7 @@ describe('Test handleCreateRefund', () => {
       id: 'fake_refund_id',
     });
 
-    const paymentCreateRefundParams: CreateParameters = {
+    const paymentCreateRefundParams: PaymentRefundCreateParams = {
       paymentId: 'tr_123123',
       amount: {
         value: '10.00',
@@ -1609,7 +1611,7 @@ describe('Test handleCreateRefund', () => {
       id: 'fake_refund_id',
     });
 
-    const paymentCreateRefundParams: CreateParameters = {
+    const paymentCreateRefundParams: PaymentRefundCreateParams = {
       paymentId: targetedMolliePaymentId,
       amount: {
         value: '10.00',
@@ -1723,7 +1725,7 @@ describe('Test handleCreateRefund', () => {
       id: 'fake_refund_id',
     });
 
-    const paymentCreateRefundParams: CreateParameters = {
+    const paymentCreateRefundParams: PaymentRefundCreateParams = {
       paymentId: targetedMolliePaymentId,
       amount: {
         value: '10.00',
@@ -2474,7 +2476,9 @@ describe('Test handlePaymentWebhook', () => {
       },
     ];
 
-    expect(logger.info).toBeCalledWith(`handlePaymentWebhook - actions:${JSON.stringify(actions)}`);
+    expect(logger.info).toBeCalledWith(
+      'handlePaymentWebhook - CommerceTools Payment ID: payment-id - actions: changeTransactionState, changeTransactionState, setTransactionCustomType',
+    );
 
     expect(updatePayment).toBeCalledTimes(1);
     expect(updatePayment).toBeCalledWith(ctPayment, actions);

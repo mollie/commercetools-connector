@@ -23,7 +23,6 @@ export type ConnectorEnvVars = {
     region: string;
     authUrl: string;
     authMode: string;
-    sessionAudience: string;
     sessionIssuer: string;
     transactionCustomTypeKey: string;
     paymentCustomTypeKey: string;

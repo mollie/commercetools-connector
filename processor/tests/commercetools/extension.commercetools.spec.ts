@@ -4,6 +4,7 @@ import {
   createPaymentExtension,
   deletePaymentExtension,
   getPaymentExtension,
+  getPaymentExtensionUrl,
   PAYMENT_EXTENSION_KEY,
 } from '../../src/commercetools/extensions.commercetools';
 import { Extension } from '@commercetools/platform-sdk';
@@ -20,6 +21,9 @@ jest.mock('../../src/utils/config.utils', () => ({
 jest.mock('../../src/client/create.client', () => ({
   createApiRoot: jest.fn(),
 }));
+
+const expectedHeaderValue =
+  'Basic dGVzdC1jbGllbnQtaWQ6MWI1YjQ1Y2ZhNjI1MGE4MzQ2MDdlMTI1Mjk1NDNhZjc4MGE1YTYzZGUxYzI2MWMzYzQwNTRiZjhmZmI3ZGE5YQ==';
 
 describe('Test extension.commercetools', () => {
   afterEach(() => {
@@ -38,7 +42,7 @@ describe('Test extension.commercetools', () => {
       url: mockUrl,
       authentication: {
         type: 'AuthorizationHeader',
-        headerValue: 'Basic dGVzdC1jbGllbnQtaWQ6dGVzdC1jbGllbnQtc2VjcmV0',
+        headerValue: expectedHeaderValue,
       },
     },
     triggers: [
@@ -105,6 +109,18 @@ describe('Test extension.commercetools', () => {
       },
     });
     expect(extension).toEqual(mockExtension);
+  });
+
+  it('getPaymentExtensionUrl should return the HTTP destination URL', async () => {
+    setupMocks([mockExtension]);
+
+    await expect(getPaymentExtensionUrl()).resolves.toBe(mockUrl);
+  });
+
+  it('getPaymentExtensionUrl should throw if no extension found', async () => {
+    setupMocks([]);
+
+    await expect(getPaymentExtensionUrl()).rejects.toThrow('Payment extension destination URL not found');
   });
 
   it('deletePaymentExtension should delete the extension if passed', async () => {
@@ -199,7 +215,7 @@ describe('Test extension.commercetools', () => {
           url: mockUrl,
           authentication: {
             type: 'AuthorizationHeader',
-            headerValue: 'Basic dGVzdC1jbGllbnQtaWQ6dGVzdC1jbGllbnQtc2VjcmV0',
+            headerValue: expectedHeaderValue,
           },
         },
         triggers: [
@@ -234,7 +250,7 @@ describe('Test extension.commercetools', () => {
           url: mockUrl,
           authentication: {
             type: 'AuthorizationHeader',
-            headerValue: 'Basic dGVzdC1jbGllbnQtaWQ6dGVzdC1jbGllbnQtc2VjcmV0',
+            headerValue: expectedHeaderValue,
           },
         },
         triggers: [
