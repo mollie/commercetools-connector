@@ -27,7 +27,7 @@ export const mollieStatus = async (request: Request, response: Response) => {
       status: profile.status,
     });
   } catch (error) {
-    logger.error('SCTM - healthCheck - Unexpected error occurred when processing request', toErrorLog(error));
-    return response.status(400).json(error).send();
+    logger.error('SCTM - mollieStatus - Unexpected error occurred when processing request', toErrorLog(error));
+    return response.status(502).json({ error: 'Mollie API request failed' });
   }
 };

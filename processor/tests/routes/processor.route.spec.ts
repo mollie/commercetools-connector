@@ -2,9 +2,14 @@ import { describe, it, jest, beforeEach, expect, afterEach } from '@jest/globals
 import { Request, Response, NextFunction, Router } from 'express';
 import webhookRouter from '../../src/routes/processor.route';
 import { basicAuthMiddleware } from '../../src/middleware/basicAuth.middleware';
+import { mollieStatus } from '../../src/controllers/connector.controller';
+import { readConfiguration } from '../../src/utils/config.utils';
 
 const getPostRootHandlers = (router: Router) =>
   router.stack.find((layer) => layer.route?.path === '/')?.route?.stack.map((layer) => layer.handle) ?? [];
+
+const getMollieStatusHandlers = (router: Router) =>
+  router.stack.find((layer) => layer.route?.path === '/mollie/status')?.route?.stack.map((layer) => layer.handle) ?? [];
 
 const loadRouterWithAuthMode = (authMode: string) => {
   const replacedAuthMode = jest.replaceProperty(process.env, 'AUTHENTICATION_MODE', authMode);
@@ -69,6 +74,65 @@ describe('Test src/route/processor.route.ts', () => {
 
       expect(res.status).toHaveBeenCalledWith(200);
     });
+  });
+
+  describe('GET /processor/mollie/status', () => {
+    it('should register basicAuthMiddleware before mollieStatus', () => {
+      const handlers = getMollieStatusHandlers(webhookRouter);
+
+      expect(handlers).toHaveLength(2);
+      expect(handlers[0]).toBe(basicAuthMiddleware);
+      expect(handlers[1]).toBe(mollieStatus);
+    });
+
+    it('should return 401 without credentials', () => {
+      const [authHandler] = getMollieStatusHandlers(webhookRouter);
+      req = { headers: {} };
+
+      authHandler(req as Request, res as Response, next);
+
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(res.json).toHaveBeenCalledWith({ error: 'Missing or invalid Authorization header' });
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('should return 401 for wrong credentials', () => {
+      const [authHandler] = getMollieStatusHandlers(webhookRouter);
+      req = {
+        headers: { authorization: `Basic ${Buffer.from('wrong-id:wrong-secret').toString('base64')}` },
+      };
+
+      authHandler(req as Request, res as Response, next);
+
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(res.json).toHaveBeenCalledWith({ error: 'Invalid credentials' });
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('should call next() for valid credentials', () => {
+      const [authHandler] = getMollieStatusHandlers(webhookRouter);
+      const { clientId, clientSecret } = readConfiguration().commerceTools;
+      req = {
+        headers: { authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}` },
+      };
+
+      authHandler(req as Request, res as Response, next);
+
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(res.status).not.toHaveBeenCalled();
+    });
+
+    it.each(['0', '1'])(
+      'should guard GET /mollie/status with basicAuthMiddleware when AUTHENTICATION_MODE is %s',
+      (authMode) => {
+        const { router, middleware } = loadRouterWithAuthMode(authMode);
+
+        const handlers = getMollieStatusHandlers(router);
+
+        expect(handlers).toHaveLength(2);
+        expect(handlers[0]).toBe(middleware);
+      },
+    );
   });
 
   describe('POST /processor/', () => {

@@ -33,7 +33,9 @@ To connect to the Mollie account, you must specify the `MOLLIE_API_TEST_KEY` and
 
 ## Verify Connection
 
-To verify that the connection to the Mollie account is successful, use the endpoint `/processor/mollie/status/`.
+To verify that the connection to the Mollie account is successful, call `GET /processor/mollie/status` with the same `Authorization` header that the payment API extension sends (see [Securing connector endpoints](#securing-connector-endpoints)). Requests without valid credentials return HTTP 401.
+
+If the connector cannot reach the Mollie API, the endpoint returns HTTP 502 with `{ "error": "Mollie API request failed" }`. The processor log holds the details.
 
 The expected response is a JSON object holding the current Mollie profile information including `mode`, `name`, `website`, and `status`.
 

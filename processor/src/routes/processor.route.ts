@@ -7,7 +7,7 @@ const serviceRouter = Router();
 
 serviceRouter.get('/health-check', healthCheck);
 
-serviceRouter.get('/mollie/status', mollieStatus);
+serviceRouter.get('/mollie/status', basicAuthMiddleware, mollieStatus);
 
 serviceRouter.post('/', basicAuthMiddleware, post);
 

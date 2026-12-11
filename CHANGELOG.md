@@ -17,6 +17,8 @@ Changed
 - The processor sends its version and the Mollie partner ID in the `User-Agent` header on every Mollie API call.
 - The processor uses Node's built-in `fetch` instead of `node-fetch`.
 - Direct Mollie API requests from the processor time out after 8 seconds.
+- `GET /processor/mollie/status` requires the same authorization header as the payment API extension. See [Authorization](./docs/Authorization.md#verify-connection).
+- `GET /processor/mollie/status` returns HTTP 502 with a fixed error body when the Mollie API request fails.
 
 Deprecated
 
