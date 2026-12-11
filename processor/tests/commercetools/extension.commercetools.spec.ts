@@ -22,6 +22,9 @@ jest.mock('../../src/client/create.client', () => ({
   createApiRoot: jest.fn(),
 }));
 
+const expectedHeaderValue =
+  'Basic dGVzdC1jbGllbnQtaWQ6MWI1YjQ1Y2ZhNjI1MGE4MzQ2MDdlMTI1Mjk1NDNhZjc4MGE1YTYzZGUxYzI2MWMzYzQwNTRiZjhmZmI3ZGE5YQ==';
+
 describe('Test extension.commercetools', () => {
   afterEach(() => {
     jest.clearAllMocks();
@@ -39,7 +42,7 @@ describe('Test extension.commercetools', () => {
       url: mockUrl,
       authentication: {
         type: 'AuthorizationHeader',
-        headerValue: 'Basic dGVzdC1jbGllbnQtaWQ6dGVzdC1jbGllbnQtc2VjcmV0',
+        headerValue: expectedHeaderValue,
       },
     },
     triggers: [
@@ -212,7 +215,7 @@ describe('Test extension.commercetools', () => {
           url: mockUrl,
           authentication: {
             type: 'AuthorizationHeader',
-            headerValue: 'Basic dGVzdC1jbGllbnQtaWQ6dGVzdC1jbGllbnQtc2VjcmV0',
+            headerValue: expectedHeaderValue,
           },
         },
         triggers: [
@@ -247,7 +250,7 @@ describe('Test extension.commercetools', () => {
           url: mockUrl,
           authentication: {
             type: 'AuthorizationHeader',
-            headerValue: 'Basic dGVzdC1jbGllbnQtaWQ6dGVzdC1jbGllbnQtc2VjcmV0',
+            headerValue: expectedHeaderValue,
           },
         },
         triggers: [

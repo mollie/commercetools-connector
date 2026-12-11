@@ -75,6 +75,8 @@ docker run --rm --env-file .env -e CONNECT_SERVICE_URL="https://your-connector-h
 
 Run the script after the first deployment and again after every connector upgrade, so new custom fields are added to the existing types.
 
+The script also sets the authorization header that the extension sends to `/processor`. The header carries a secret derived from `CTP_CLIENT_SECRET` (see [Authorization](./Authorization.md#securing-connector-endpoints)). Run the script again after every rotation of the client secret. Until then, the processor rejects extension calls with HTTP 401.
+
 ### Uninstall Connector Configurations
 
 Deletes the payment API extension `sctm-payment-create-update-extension`. Custom types and the data stored in them stay in your project.

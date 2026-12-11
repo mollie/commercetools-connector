@@ -6,7 +6,7 @@ This guide explains how to connect to the Mollie client and verify the connectio
 
 ## Securing connector endpoints
 
-To call our connector endpoint esp. the processor endpoint (/processor/*), Basic Authentication using commercetools client credentials is required. This authentication is configured in the extension destination.
+The processor endpoint `POST /processor` requires a Basic Authorization header. The payment API extension sends it, and the post-deploy script configures it in the extension destination.
 
 ``` MD
 CREATE/UPDATE Extension 
@@ -17,7 +17,7 @@ CREATE/UPDATE Extension
         "url": "https://your-connector-url.com/processor",
         "authentication": {
             "type": "AuthorizationHeader",
-            "headerValue": "Basic <base64-encoded-clientId:clientSecret>"
+            "headerValue": "Basic <base64-encoded-clientId:callbackSecret>"
         }
     }
     ...
@@ -25,7 +25,9 @@ CREATE/UPDATE Extension
 
 ```
 
-The connector uses Basic Authentication with your commercetools client ID and client secret. These credentials are automatically used when creating extensions during deployment.
+`clientId` is your commercetools client ID (`CTP_CLIENT_ID`). `callbackSecret` is derived from your commercetools client secret (`CTP_CLIENT_SECRET`) as a hex-encoded HMAC-SHA256 of the fixed string `sctm-extension-callback`. Calls with any other header return HTTP 401.
+
+On commercetools Connect, the deploy hook sets the header. A self-hosted connector sets it by running `npm run connector:post-deploy` (see [Self-hosting with Docker image](./SelfHostingDockerImage.md#setup-scripts)). Run the script again after every rotation of the client secret. The processor derives the expected value from the current `CTP_CLIENT_SECRET`, so the old header stops working.
 
 ## Connecting to Mollie
 

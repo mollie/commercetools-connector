@@ -17,11 +17,12 @@ Changed
 - The processor sends its version and the Mollie partner ID in the `User-Agent` header on every Mollie API call.
 - The processor uses Node's built-in `fetch` instead of `node-fetch`.
 - Direct Mollie API requests from the processor time out after 8 seconds.
+- The payment API extension authenticates with a dedicated secret derived from the commercetools client secret. See [Authorization](./docs/Authorization.md#securing-connector-endpoints).
 
 Deprecated
 
 - `CTP_SESSION_AUDIENCE` is no longer used or required. The session audience is derived from the payment API extension URL.
-- `AUTHENTICATION_MODE` is deprecated and ignored. The payment API extension always requires Basic auth with the commercetools client ID and secret. Wrong credentials return HTTP 401.
+- `AUTHENTICATION_MODE` is deprecated and ignored. The payment API extension always requires the authorization header that `npm run connector:post-deploy` configures. Wrong credentials return HTTP 401.
 
 Removed
 

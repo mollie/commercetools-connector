@@ -33,10 +33,10 @@ describe('basicAuthMiddleware', () => {
     jest.clearAllMocks();
   });
 
-  it('should call next() when valid Basic Auth credentials are provided', () => {
-    const validCredentials = Buffer.from('test-client-id:test-client-secret').toString('base64');
+  it('should call next() when the extension callback secret is provided', () => {
     req.headers = {
-      authorization: `Basic ${validCredentials}`,
+      authorization:
+        'Basic dGVzdC1jbGllbnQtaWQ6MWI1YjQ1Y2ZhNjI1MGE4MzQ2MDdlMTI1Mjk1NDNhZjc4MGE1YTYzZGUxYzI2MWMzYzQwNTRiZjhmZmI3ZGE5YQ==',
     };
 
     basicAuthMiddleware(req as Request, res as Response, next);
@@ -44,6 +44,19 @@ describe('basicAuthMiddleware', () => {
     expect(next).toHaveBeenCalledTimes(1);
     expect(res.status).not.toHaveBeenCalled();
     expect(res.json).not.toHaveBeenCalled();
+  });
+
+  it('should return 401 for the commercetools client ID and client secret', () => {
+    const clientCredentials = Buffer.from('test-client-id:test-client-secret').toString('base64');
+    req.headers = {
+      authorization: `Basic ${clientCredentials}`,
+    };
+
+    basicAuthMiddleware(req as Request, res as Response, next);
+
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Invalid credentials' });
+    expect(next).not.toHaveBeenCalled();
   });
 
   it('should return 401 when Authorization header is missing', () => {

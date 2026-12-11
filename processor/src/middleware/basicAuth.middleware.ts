@@ -1,5 +1,18 @@
+import { timingSafeEqual } from 'crypto';
 import { NextFunction, Request, Response } from 'express';
 import { readConfiguration } from '../utils/config.utils';
+import { buildExtensionAuthorizationHeader } from '../utils/extensionAuth.utils';
+
+const isEqualInConstantTime = (actual: string, expected: string): boolean => {
+  const actualBuffer = Buffer.from(actual);
+  const expectedBuffer = Buffer.from(expected);
+
+  if (actualBuffer.length !== expectedBuffer.length) {
+    return false;
+  }
+
+  return timingSafeEqual(actualBuffer, expectedBuffer);
+};
 
 export const basicAuthMiddleware = (req: Request, res: Response, next: NextFunction) => {
   const { clientId, clientSecret } = readConfiguration().commerceTools;
@@ -10,11 +23,7 @@ export const basicAuthMiddleware = (req: Request, res: Response, next: NextFunct
     return res.status(401).json({ error: 'Missing or invalid Authorization header' });
   }
 
-  const base64Credentials = authHeader.substring(6);
-  const credentials = Buffer.from(base64Credentials, 'base64').toString('utf-8');
-  const [username, password] = credentials.split(':');
-
-  if (username !== clientId || password !== clientSecret) {
+  if (!isEqualInConstantTime(authHeader, buildExtensionAuthorizationHeader(clientId, clientSecret))) {
     return res.status(401).json({ error: 'Invalid credentials' });
   }
 

@@ -1,6 +1,7 @@
 import { createApiRoot } from '../client/create.client';
 import { Extension } from '@commercetools/platform-sdk';
 import { readConfiguration } from '../utils/config.utils';
+import { buildExtensionAuthorizationHeader } from '../utils/extensionAuth.utils';
 
 export const PAYMENT_EXTENSION_KEY = 'sctm-payment-create-update-extension';
 
@@ -16,8 +17,6 @@ export async function createPaymentExtension(applicationUrl: string): Promise<vo
     await deletePaymentExtension(extension);
   }
 
-  const basicAuthToken = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
-
   await apiRoot
     .extensions()
     .post({
@@ -28,7 +27,7 @@ export async function createPaymentExtension(applicationUrl: string): Promise<vo
           url: applicationUrl,
           authentication: {
             type: 'AuthorizationHeader',
-            headerValue: `Basic ${basicAuthToken}`,
+            headerValue: buildExtensionAuthorizationHeader(clientId, clientSecret),
           },
         },
         triggers: [

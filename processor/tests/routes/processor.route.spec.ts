@@ -2,6 +2,8 @@ import { describe, it, jest, beforeEach, expect, afterEach } from '@jest/globals
 import { Request, Response, NextFunction, Router } from 'express';
 import webhookRouter from '../../src/routes/processor.route';
 import { basicAuthMiddleware } from '../../src/middleware/basicAuth.middleware';
+import { readConfiguration } from '../../src/utils/config.utils';
+import { buildExtensionAuthorizationHeader } from '../../src/utils/extensionAuth.utils';
 
 const getPostRootHandlers = (router: Router) =>
   router.stack.find((layer) => layer.route?.path === '/')?.route?.stack.map((layer) => layer.handle) ?? [];
@@ -164,6 +166,33 @@ describe('Test src/route/processor.route.ts', () => {
       expect(res.status).toHaveBeenCalledWith(401);
       expect(res.json).toHaveBeenCalledWith({ error: 'Invalid credentials' });
       expect(next).not.toHaveBeenCalled();
+    });
+
+    it('should return 401 for the commercetools client ID and client secret', () => {
+      const [authHandler] = getPostRootHandlers(webhookRouter);
+      const { clientId, clientSecret } = readConfiguration().commerceTools;
+      req = {
+        headers: { authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}` },
+      };
+
+      authHandler(req as Request, res as Response, next);
+
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(res.json).toHaveBeenCalledWith({ error: 'Invalid credentials' });
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('should call next() for the extension callback secret', () => {
+      const [authHandler] = getPostRootHandlers(webhookRouter);
+      const { clientId, clientSecret } = readConfiguration().commerceTools;
+      req = {
+        headers: { authorization: buildExtensionAuthorizationHeader(clientId, clientSecret) },
+      };
+
+      authHandler(req as Request, res as Response, next);
+
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(res.status).not.toHaveBeenCalled();
     });
 
     it.each(['0', '1'])('should guard POST / with basicAuthMiddleware when AUTHENTICATION_MODE is %s', (authMode) => {
