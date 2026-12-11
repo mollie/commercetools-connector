@@ -19,7 +19,6 @@ export const readConfiguration = () => {
       region: process.env.CTP_REGION as string,
       authUrl: process.env.CTP_AUTH_URL as string,
       authMode: process.env.AUTHENTICATION_MODE as string,
-      sessionAudience: (process.env.CTP_SESSION_AUDIENCE as string) || 'https://mc.europe-west1.gcp.commercetools.com',
       sessionIssuer: (process.env.CTP_SESSION_ISSUER as string) || 'gcp-eu',
       transactionCustomTypeKey: process.env.CTP_TRANSACTION_CUSTOM_TYPE_KEY as string,
       paymentCustomTypeKey: process.env.CTP_PAYMENT_CUSTOM_TYPE_KEY as string,

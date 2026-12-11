@@ -58,6 +58,8 @@ The processor responsible for two disimilar tasks:
 
   - Follow this instruction for how to configure this service.
 
+The processor sets the `User-Agent` header of every Mollie API call to `ShopmacherCommercetoolsMollieConnector/<version>` followed by the Mollie partner ID `uap/NJTCs6RvSnqbvawh`. `<version>` is the `version` in `processor/package.json`. Calls made through the Mollie Node.js client also carry the Node.js and client versions.
+
 ## 🤝 Contributing
 
 Contributions are what make the open-source community such an amazing place to learn, inspire, and create. Any contributions you make are greatly appreciated.

@@ -4,6 +4,37 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## v2.0.0
+
+Changed
+
+- Reduced log output to identifiers
+- Node.js 24 runtime. The processor requires Node.js 24.22.1 or newer.
+- Updated dependencies, including the Merchant Center application kit 27 and React 19.
+- ESLint 9 with a flat config (`processor/eslint.config.mjs`) replaces ESLint 8.
+- The processor calls commercetools through `@commercetools/ts-client` and `@commercetools/platform-sdk` 9 instead of `@commercetools/sdk-client-v2`. In errors from commercetools API calls, `code` is now the commercetools error code, and a 404 error has the message `URI not found: <uri>`.
+- Updated the Mollie API client to 4.6.
+- The processor sends its version and the Mollie partner ID in the `User-Agent` header on every Mollie API call.
+- The processor uses Node's built-in `fetch` instead of `node-fetch`.
+- Direct Mollie API requests from the processor time out after 8 seconds.
+- `GET /processor/mollie/status` requires the same authorization header as the payment API extension. See [Authorization](./docs/Authorization.md#verify-connection).
+- `GET /processor/mollie/status` returns HTTP 502 with a fixed error body when the Mollie API request fails.
+
+Deprecated
+
+- `CTP_SESSION_AUDIENCE` is no longer used or required. The session audience is derived from the payment API extension URL.
+- `AUTHENTICATION_MODE` is deprecated and ignored. The payment API extension always requires Basic auth with the commercetools client ID and secret. Wrong credentials return HTTP 401.
+
+Removed
+
+- `POST /processor/install` and `POST /processor/uninstall` endpoints. Self-hosted setups run `npm run connector:post-deploy` and `npm run connector:pre-undeploy` instead. See [Self-hosting with Docker image](./docs/SelfHostingDockerImage.md#setup-scripts).
+- The `preinstall` script that ran `npm-force-resolutions`. It had no effect, because `processor/package.json` defines no `resolutions`.
+
+Fixed
+
+- Cancelling an authorized Klarna payment returns an error when Mollie rejects the release of the authorization. Previously, the connector ignored the Mollie error.
+- `GET /application/methods` returns HTTP 400 when Mollie returns an error. Previously, it returned HTTP 200 with the Mollie error body.
+
 ## v1.4.5
 
 Added

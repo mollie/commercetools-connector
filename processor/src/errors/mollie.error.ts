@@ -1,7 +1,6 @@
 import { CTError, CTEnumErrors, CTErrorExtensionExtraInfo } from '../types/commercetools.types';
 
 // This is based on MollieApiError interface from Mollie's SDK
-/* eslint-disable  @typescript-eslint/no-explicit-any */
 export const getExtraInfo = ({ status, statusCode, links, title, field }: any): CTErrorExtensionExtraInfo => {
   const originalStatus = status || statusCode;
   const extraInfo = Object.assign(
@@ -22,7 +21,6 @@ export const getExtraInfo = ({ status, statusCode, links, title, field }: any): 
  * Docs: https://docs.commercetools.com/api/projects/api-extensions#error
  */
 
-/* eslint-disable  @typescript-eslint/no-explicit-any */
 export const formatErrorResponse = (error: any) => {
   const formattedError: CTError = {
     code: CTEnumErrors.General,

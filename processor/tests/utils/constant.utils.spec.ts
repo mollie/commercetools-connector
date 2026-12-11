@@ -12,7 +12,9 @@ import {
   MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM,
   MOLLIE_SURCHARGE_LINE_DESCRIPTION,
   MOLLIE_SHIPPING_LINE_DESCRIPTION,
+  MOLLIE_REQUEST_TIMEOUT_MS,
 } from '../../src/utils/constant.utils';
+import { PAYMENT_EXTENSION_TIMEOUT_MS } from '../../src/commercetools/extensions.commercetools';
 import { version } from '../../package.json';
 
 describe('Test constant.utils.ts', () => {
@@ -104,5 +106,9 @@ describe('Test constant.utils.ts', () => {
   test('should return correct {MOLLIE_SHIPPING_LINE_DESCRIPTION} pattern', () => {
     expect(MOLLIE_SHIPPING_LINE_DESCRIPTION).toBeDefined();
     expect(MOLLIE_SHIPPING_LINE_DESCRIPTION).toBe('Shipping amount');
+  });
+
+  test('should keep {MOLLIE_REQUEST_TIMEOUT_MS} below the payment extension timeout', () => {
+    expect(MOLLIE_REQUEST_TIMEOUT_MS).toBeLessThan(PAYMENT_EXTENSION_TIMEOUT_MS);
   });
 });

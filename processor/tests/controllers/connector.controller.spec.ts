@@ -1,14 +1,13 @@
 import { describe, jest, beforeEach, afterEach, it, expect } from '@jest/globals';
 import { Request, Response } from 'express';
-import { healthCheck, install, uninstall } from '../../src/controllers/connector.controller';
+import { healthCheck, mollieStatus } from '../../src/controllers/connector.controller';
 import { logger } from '../../src/utils/logger.utils';
-
-jest.mock('../../src/service/connector.service', () => ({
-  createExtensionAndCustomFields: jest.fn(),
-  removeExtension: jest.fn(),
-}));
+import { Profile } from '@mollie/api-client';
+import { getProfile } from '../../src/mollie/profile.mollie';
+import CustomError from '../../src/errors/custom.error';
 
 jest.mock('../../src/utils/logger.utils');
+jest.mock('../../src/mollie/profile.mollie');
 
 describe('Test connector.controller.ts', () => {
   let req: Partial<Request>;
@@ -37,35 +36,57 @@ describe('Test connector.controller.ts', () => {
     expect(res.status).toBeCalledWith(200);
   });
 
-  it('should return status code 200 with a successful install response', async () => {
-    req = {
-      hostname: 'test.com',
-      secure: true,
-      protocol: 'https',
-    };
-    await install(req as Request, res as Response);
-    expect(logger.debug).toBeCalledTimes(1);
-    expect(logger.debug).toHaveBeenCalledWith(
-      'SCTM - install - The connector was installed successfully with required extensions and custom fields.',
-    );
-    expect(res.status).toBeCalledWith(200);
-  });
+  describe('mollieStatus', () => {
+    let statusRes: Partial<Response>;
 
-  it('should return status code 400 when extensionUrl is missing during install', async () => {
-    req = {
-      body: { extensionUrl: '' },
-    };
-    await install(req as Request, res as Response);
-    expect(logger.debug).toBeCalledTimes(1);
-    expect(logger.debug).toHaveBeenCalledWith('SCTM - install - Missing body parameters {extensionUrl}.');
-    expect(res.status).toBeCalledWith(400);
-  });
+    beforeEach(() => {
+      statusRes = {
+        // @ts-expect-error: ignore type error
+        status: jest.fn().mockReturnThis(),
+        // @ts-expect-error: ignore type error
+        json: jest.fn().mockReturnThis(),
+        // @ts-expect-error: ignore type error
+        send: jest.fn().mockReturnThis(),
+      };
+    });
 
-  it('should return status code 200 with a successful uninstall response', async () => {
-    req = {};
-    await uninstall(req as Request, res as Response);
-    expect(logger.debug).toBeCalledTimes(1);
-    expect(logger.debug).toHaveBeenCalledWith('SCTM - uninstall - The connector was uninstalled successfully.');
-    expect(res.status).toBeCalledWith(200);
+    it('should return 502 with a fixed body when getProfile rejects', async () => {
+      const error = new CustomError(400, 'SCTM - getProfile - Failed to get Mollie profile with unknown errors');
+      jest.mocked(getProfile).mockRejectedValueOnce(error);
+
+      await mollieStatus({} as Request, statusRes as Response);
+
+      expect(statusRes.status).toHaveBeenCalledTimes(1);
+      expect(statusRes.status).toHaveBeenCalledWith(502);
+      expect(statusRes.json).toHaveBeenCalledTimes(1);
+      expect(statusRes.json).toHaveBeenCalledWith({ error: 'Mollie API request failed' });
+      expect(statusRes.send).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledWith(
+        'SCTM - mollieStatus - Unexpected error occurred when processing request',
+        expect.anything(),
+      );
+    });
+
+    it('should return 200 with mode, name, website and status of the Mollie profile', async () => {
+      jest.mocked(getProfile).mockResolvedValueOnce({
+        id: 'pfl_test',
+        email: 'merchant@example.com',
+        mode: 'test',
+        name: 'Test profile',
+        website: 'https://example.com',
+        status: 'verified',
+      } as unknown as Profile);
+
+      await mollieStatus({} as Request, statusRes as Response);
+
+      expect(statusRes.status).toHaveBeenCalledWith(200);
+      expect(statusRes.json).toHaveBeenCalledTimes(1);
+      expect(statusRes.json).toHaveBeenCalledWith({
+        mode: 'test',
+        name: 'Test profile',
+        website: 'https://example.com',
+        status: 'verified',
+      });
+    });
   });
 });
