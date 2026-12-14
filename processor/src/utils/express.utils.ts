@@ -3,7 +3,6 @@ import {
   BaseAddress,
   Cart,
   Payment,
-  RoundingMode,
   ShippingMethod,
   ShippingRate,
   TaxCategory,
@@ -194,7 +193,6 @@ const mapMollieAddressToCTAddress = (address: MollieAddress, email?: string): Ba
     postalCode: address.postalCode,
     city: address.city,
     region: address.region,
-    state: address.region?.trim(),
     phone: address.phone,
     email: email ?? address.email,
   };
@@ -304,40 +302,8 @@ export const getShippingRateCentAmount = (rate: ShippingRate, cartValueCentAmoun
   return 'price' in tier && tier.price ? tier.price.centAmount : undefined;
 };
 
-export const findShippingTaxRate = (taxCategory: TaxCategory, country: string, state?: string): TaxRate | undefined => {
-  const countryRates = taxCategory.rates.filter((rate) => rate.country === country);
-
-  return (
-    (state ? countryRates.find((rate) => rate.state?.toLowerCase() === state.toLowerCase()) : undefined) ??
-    countryRates.find((rate) => !rate.state)
-  );
-};
-
-const roundHalf = (value: number, mode: RoundingMode): number => {
-  const floor = Math.floor(value);
-  const fraction = value - floor;
-  const epsilon = 1e-9;
-
-  if (Math.abs(fraction - 0.5) > epsilon) {
-    return Math.round(value);
-  }
-
-  if (mode === 'HalfDown') {
-    return floor;
-  }
-
-  if (mode === 'HalfEven') {
-    return floor % 2 === 0 ? floor : floor + 1;
-  }
-
-  return floor + 1;
-};
-
-export const getGrossShippingCentAmount = (
-  centAmount: number,
-  taxRate: TaxRate,
-  roundingMode: RoundingMode = 'HalfEven',
-): number => (taxRate.includedInPrice ? centAmount : centAmount + roundHalf(centAmount * taxRate.amount, roundingMode));
+export const findShippingTaxRate = (taxCategory: TaxCategory, country: string): TaxRate | undefined =>
+  taxCategory.rates.find((rate) => rate.country === country && !rate.state);
 
 export const mapShippingMethodToOption = (
   shippingMethod: ShippingMethod,

@@ -35,7 +35,6 @@ import {
   getCartValueCentAmount,
   getExpressAddresses,
   getExpressSessionResponse,
-  getGrossShippingCentAmount,
   getMatchingShippingRate,
   getShippingRateCentAmount,
   hashCallbackToken,
@@ -410,15 +409,16 @@ export const handleExpressPaymentWebhook = async (molliePayment: MPayment): Prom
 
 const unsupported = (detail: string): ShippingCallbackResponse => ({
   statusCode: 422,
-  body: { type: 'unsupported-address', detail },
+  body: { type: 'https://docs.mollie.com/reference/errors/unsupported-address', status: 422, detail },
 });
 
+const isAddressRejected = (error: any): boolean =>
+  (error?.body?.errors ?? []).some((entry: { code?: string }) => entry?.code === 'MissingTaxRateForCountry');
+
 const createPartialShippingAddress = (shippingAddress: ShippingCallbackRequest['shippingAddress']): BaseAddress => {
-  const state = shippingAddress.region?.trim();
   const address: BaseAddress = {
     country: shippingAddress.country,
-    state,
-    region: state,
+    region: shippingAddress.region?.trim(),
     city: shippingAddress.city?.trim(),
     postalCode: shippingAddress.postalCode?.trim(),
   };
@@ -428,18 +428,26 @@ const createPartialShippingAddress = (shippingAddress: ShippingCallbackRequest['
 
 /**
  * `dedicated` writes the wallet address to the cart, so address predicates apply; `shared` leaves the cart unchanged.
+ * An address commercetools rejects is rejected in the wallet too, because the webhook could not write it back either.
  */
 const findShippingMethods = async (
   cart: Cart,
   cartMode: ExpressCartMode | undefined,
   address: BaseAddress,
-): Promise<{ cart: Cart; shippingMethods: ShippingMethod[] }> => {
+): Promise<{ cart: Cart; shippingMethods: ShippingMethod[]; addressRejected?: boolean }> => {
   if (cartMode === 'dedicated' && cart.cartState === 'Active') {
     try {
       const updatedCart = await updateCartWithRetry(cart, [{ action: 'setShippingAddress', address }]);
 
       return { cart: updatedCart, shippingMethods: await getShippingMethodsMatchingCart(updatedCart.id) };
     } catch (error: any) {
+      if (isAddressRejected(error)) {
+        logger.warn(
+          `${EXPRESS_LOG_PREFIX} - Dedicated cart ${cart.id} has no tax rate for ${address.country}, address rejected`,
+        );
+        return { cart, shippingMethods: [], addressRejected: true };
+      }
+
       logger.warn(
         `${EXPRESS_LOG_PREFIX} - Dedicated cart ${cart.id} could not be updated, shipping methods matched without the address`,
         { error: error?.message },
@@ -449,12 +457,13 @@ const findShippingMethods = async (
 
   return {
     cart,
-    shippingMethods: await getShippingMethodsMatchingCartLocation(cart.id, address.country, address.state),
+    shippingMethods: await getShippingMethodsMatchingCartLocation(cart.id, address.country),
   };
 };
 
 /**
- * Prices a method like the cart will after `setShippingMethod`: matching tier, `freeAbove`, tax on net rates.
+ * Prices a method like the cart will after `setShippingMethod`: matching tier and `freeAbove`.
+ * Express supports prices including tax only: the cart total keeps a net shipping price net, the wallet would charge it gross.
  */
 const getShippingOption = (
   cart: Cart,
@@ -469,8 +478,6 @@ const getShippingOption = (
     return undefined;
   }
 
-  let grossCentAmount = centAmount;
-
   if (cart.taxMode === 'Platform' && shippingMethod.taxCategory) {
     const taxCategory = shippingMethod.taxCategory.obj;
 
@@ -479,7 +486,7 @@ const getShippingOption = (
         `${EXPRESS_LOG_PREFIX} - Tax category of shipping method ${shippingMethod.id} not expanded, shipping price taken as configured`,
       );
     } else {
-      const taxRate = findShippingTaxRate(taxCategory, address.country, address.state);
+      const taxRate = findShippingTaxRate(taxCategory, address.country);
 
       if (!taxRate) {
         logger.warn(
@@ -488,11 +495,16 @@ const getShippingOption = (
         return undefined;
       }
 
-      grossCentAmount = getGrossShippingCentAmount(centAmount, taxRate, cart.taxRoundingMode);
+      if (!taxRate.includedInPrice) {
+        logger.warn(
+          `${EXPRESS_LOG_PREFIX} - Shipping method ${shippingMethod.id} has a net tax rate for ${address.country}, not offered`,
+        );
+        return undefined;
+      }
     }
   }
 
-  return mapShippingMethodToOption(shippingMethod, grossCentAmount, rate.price, cart.locale);
+  return mapShippingMethodToOption(shippingMethod, centAmount, rate.price, cart.locale);
 };
 
 /**
@@ -524,11 +536,15 @@ export const handleExpressShippingCallback = async (
   }
 
   const address = createPartialShippingAddress(shippingAddress);
-  const { cart, shippingMethods } = await findShippingMethods(
+  const { cart, shippingMethods, addressRejected } = await findShippingMethods(
     await getCartFromPayment(ctPayment.id),
     session.cartMode,
     address,
   );
+
+  if (addressRejected) {
+    return unsupported(`Cart has no tax rate for ${shippingAddress.country}`);
+  }
 
   const options = shippingMethods
     .map((shippingMethod) => getShippingOption(cart, shippingMethod, address))

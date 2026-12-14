@@ -85,5 +85,5 @@ export type ShippingCallbackResponse =
   | { statusCode: 200; body: { options: ShippingCallbackOption[] } }
   | {
       statusCode: 422;
-      body: { type: 'unsupported-address' | 'unsupported-postal-code' | 'unsupported-country'; detail: string };
+      body: { type: string; status: 422; detail: string };
     };

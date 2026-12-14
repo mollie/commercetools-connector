@@ -23,20 +23,10 @@ describe('Test shippingMethod.commercetools.ts', () => {
       return get;
     };
 
-    it('should query by cart, country and state', async () => {
+    it('should query by cart and country', async () => {
       const get = mockGet([{ id: 'sm-id' }]);
 
-      expect(await getShippingMethodsMatchingCartLocation('cart-id', 'DE', 'NRW')).toEqual([{ id: 'sm-id' }]);
-      expect(get).toHaveBeenCalledWith({
-        queryArgs: { cartId: 'cart-id', country: 'DE', state: 'NRW', expand: ['taxCategory'] },
-      });
-    });
-
-    it('should leave out the state when not given', async () => {
-      const get = mockGet([]);
-
-      await getShippingMethodsMatchingCartLocation('cart-id', 'DE');
-
+      expect(await getShippingMethodsMatchingCartLocation('cart-id', 'DE')).toEqual([{ id: 'sm-id' }]);
       expect(get).toHaveBeenCalledWith({ queryArgs: { cartId: 'cart-id', country: 'DE', expand: ['taxCategory'] } });
     });
   });

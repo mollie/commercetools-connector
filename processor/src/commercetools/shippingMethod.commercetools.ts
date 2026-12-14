@@ -4,24 +4,18 @@ import { createApiRoot } from '../client/create.client';
 const EXPAND = ['taxCategory'];
 
 /**
- * Zones are matched against the given country and state. Shipping method predicates on `shippingAddress`
- * are still evaluated against the address stored on the cart, not against the given country and state.
+ * Zones are matched against the given country. Shipping method predicates on `shippingAddress`
+ * are still evaluated against the address stored on the cart, not against the given country.
  */
 export const getShippingMethodsMatchingCartLocation = async (
   cartId: string,
   country: string,
-  state?: string,
 ): Promise<ShippingMethod[]> => {
   const response = await createApiRoot()
     .shippingMethods()
     .matchingCartLocation()
     .get({
-      queryArgs: {
-        cartId,
-        country,
-        ...(state ? { state } : {}),
-        expand: EXPAND,
-      },
+      queryArgs: { cartId, country, expand: EXPAND },
     })
     .execute();
 

@@ -33,6 +33,13 @@ The Express cart keeps the customer of the regular cart. A storefront that loads
 
 The wallet returns one shipping address and one shipping option, and commercetools rejects `setShippingAddress` and `setShippingMethod` on carts with shipping mode `Multiple`. The connector therefore creates Express sessions only for carts with shipping mode `Single`. The shipping mode of a cart cannot be changed after creation, so shops that use `Multiple` run Express on a dedicated cart: create a new cart with shipping mode `Single` (the default) and the line items of the regular cart, then follow the steps above.
 
+**Tax requirements**
+
+The session amount is fixed before the wallet returns the address, so the cart total must not change when the address is written:
+
+- Prices must include tax (`includedInPrice: true`) in all tax categories of the cart, including shipping methods. With net prices the tax depends on the shipping country and the paid amount does not match the cart total. Shipping methods with net rates are not offered.
+- Every tax category of the cart needs a rate for every country the shipping zones cover, otherwise commercetools rejects the address. With `dedicated` the callback rejects it in the wallet before payment; with `shared` the webhook cannot write the customer data (`expressWriteBackFailed`, step `customerData`).
+
 **Parameters of `sctm_express_session_request`**
 
 | **Name**                | **Required** | **Note**                                                                                               |
@@ -82,19 +89,20 @@ _Response in `sctm_express_session_response`_
 
 **Dynamic shipping**
 
-With `shipping: "dynamic"` Mollie calls `POST <connector URL>/express/shipping-options` whenever the shopper changes the address in the wallet. The connector answers with the shipping methods commercetools returns for the cart and the country (and region as `state`, if given) via [Get ShippingMethods for a Cart and Location](https://docs.commercetools.com/api/projects/shippingMethods#get-shippingmethods-for-a-cart-and-location).
+With `shipping: "dynamic"` Mollie calls `POST <connector URL>/express/shipping-options` whenever the shopper changes the address in the wallet. The connector answers with the shipping methods commercetools returns for the cart and the country via [Get ShippingMethods for a Cart and Location](https://docs.commercetools.com/api/projects/shippingMethods#get-shippingmethods-for-a-cart-and-location).
 
 `cartMode` decides whether the callback may change the cart:
 
 - `shared` (default): the payment belongs to the shop's regular cart. The callback does not change the cart.
-- `dedicated`: the payment belongs to a cart created only for this Express checkout (see Integration steps with a dedicated cart). The callback writes the wallet's partial address (country, region as `state`, city, postal code) as shipping address and uses [Get ShippingMethods for a Cart](https://docs.commercetools.com/api/projects/shippingMethods#get-shippingmethods-for-a-cart), so predicates on the shipping address apply too. If the cart cannot be updated, the callback falls back to the `shared` lookup.
+- `dedicated`: the payment belongs to a cart created only for this Express checkout (see Integration steps with a dedicated cart). The callback writes the wallet's partial address (country, region, city, postal code) as shipping address and uses [Get ShippingMethods for a Cart](https://docs.commercetools.com/api/projects/shippingMethods#get-shippingmethods-for-a-cart), so predicates on the shipping address apply too. If commercetools rejects the address because a tax category has no rate for the country, the callback answers `unsupported-address`. If the cart cannot be updated for another reason, the callback falls back to the `shared` lookup.
 
 In both modes:
 
 - Shipping method predicates are evaluated against the cart. With `shared`, predicates on the shipping address see the address stored on the cart, not the wallet address, so such methods are offered only if they match the cart's current address.
-- A zone location with a state matches only if the wallet region equals the state exactly (case-sensitive), for example `CO` does not match `Colorado`. Otherwise commercetools uses the zone without state for the country. The cart gets the same value as `state` after payment.
+- Addresses on state level are not supported. Wallets send the region in different formats (`CA`, `California` or empty), so the connector writes it to `region` only and never to `state`. Zone locations and tax rates with a state therefore never apply: commercetools uses the zone and the tax rate without state for the country.
 - The matching tier (`CartValue`, `CartScore`, `CartClassification`) and `freeAbove` are applied; like commercetools, `freeAbove` is compared with the cart total without shipping costs. Methods whose matching tier uses a price function are not offered.
-- With tax mode `Platform`, the shipping tax is added to net rates using the method's tax category for the wallet's country and region. Methods without a tax rate for the country are not offered. With other tax modes the configured price is used.
+- With tax mode `Platform`, methods are offered only if their tax category has a rate without state for the wallet's country and that rate includes tax (see Tax requirements). With other tax modes the configured price is used.
+- If no method is left, the callback answers HTTP 422 with type `unsupported-address`, and the wallet shows that it cannot ship to the address.
 - The option reference is `key:<shipping method key>`, or `id:<shipping method id>` without key.
 
 The callback URL carries the commercetools payment id and a random token per session; the connector stores only the token's hash.

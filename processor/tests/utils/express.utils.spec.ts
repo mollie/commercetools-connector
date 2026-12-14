@@ -1,12 +1,11 @@
 import { describe, expect, it } from '@jest/globals';
-import { Cart, Payment, ShippingMethod, ShippingRate, TaxCategory, TaxRate } from '@commercetools/platform-sdk';
+import { Cart, Payment, ShippingMethod, ShippingRate, TaxCategory } from '@commercetools/platform-sdk';
 import {
   createMollieSessionParams,
   createShippingCallbackUrl,
   findShippingTaxRate,
   getCartValueCentAmount,
   getExpressAddresses,
-  getGrossShippingCentAmount,
   getMatchingShippingRate,
   getShippingRateCentAmount,
   hashCallbackToken,
@@ -207,10 +206,11 @@ describe('Test express.utils.ts', () => {
       expect(result.billing).toEqual({ ...result.shipping, email: 'shopper@example.com' });
     });
 
-    it('should map the region to state, which commercetools uses for zones and taxes', () => {
+    it('should keep the region but not set state', () => {
       const result = getExpressAddresses(undefined, { ...shippingAddress, country: 'US', region: 'CO' });
 
-      expect(result.shipping).toMatchObject({ country: 'US', region: 'CO', state: 'CO' });
+      expect(result.shipping).toMatchObject({ country: 'US', region: 'CO' });
+      expect(result.shipping).not.toHaveProperty('state');
     });
 
     it('should use the full billing address when sent (Google Pay)', () => {
@@ -343,35 +343,21 @@ describe('Test express.utils.ts', () => {
       ],
     } as unknown as TaxCategory;
 
-    it('should prefer the state rate and fall back to the country rate', () => {
-      expect(findShippingTaxRate(taxCategory, 'US', 'ny')?.amount).toBe(0.08);
-      expect(findShippingTaxRate(taxCategory, 'US', 'CA')?.amount).toBe(0.05);
+    it('should take the country rate without state', () => {
+      expect(findShippingTaxRate(taxCategory, 'US')?.amount).toBe(0.05);
       expect(findShippingTaxRate(taxCategory, 'DE')?.amount).toBe(0.19);
+    });
+
+    it('should ignore state rates', () => {
+      const stateOnly = {
+        rates: [{ country: 'US', state: 'NY', amount: 0.08, includedInPrice: false }],
+      } as TaxCategory;
+
+      expect(findShippingTaxRate(stateOnly, 'US')).toBeUndefined();
     });
 
     it('should return undefined without a rate for the country', () => {
       expect(findShippingTaxRate(taxCategory, 'FR')).toBeUndefined();
-    });
-  });
-
-  describe('getGrossShippingCentAmount', () => {
-    const taxRate = (amount: number, includedInPrice: boolean) => ({ amount, includedInPrice }) as TaxRate;
-
-    it('should keep prices that include the tax', () => {
-      expect(getGrossShippingCentAmount(500, taxRate(0.19, true))).toBe(500);
-    });
-
-    it('should add the tax to net prices', () => {
-      expect(getGrossShippingCentAmount(500, taxRate(0.19, false))).toBe(595);
-    });
-
-    it('should round half tax amounts with the cart rounding mode', () => {
-      // 250 * 0.05 = 12.5
-      expect(getGrossShippingCentAmount(250, taxRate(0.05, false), 'HalfEven')).toBe(262);
-      expect(getGrossShippingCentAmount(250, taxRate(0.05, false), 'HalfUp')).toBe(263);
-      expect(getGrossShippingCentAmount(250, taxRate(0.05, false), 'HalfDown')).toBe(262);
-      // 270 * 0.05 = 13.5
-      expect(getGrossShippingCentAmount(270, taxRate(0.05, false), 'HalfEven')).toBe(284);
     });
   });
 

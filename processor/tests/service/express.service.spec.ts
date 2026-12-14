@@ -637,7 +637,7 @@ describe('Test express.service.ts', () => {
         expect(updateCart).toHaveBeenCalledWith(expect.objectContaining({ id: 'cart-id' }), [
           {
             action: 'setShippingAddress',
-            address: { country: 'US', state: 'CO', region: 'CO', city: 'Denver', postalCode: '80202' },
+            address: { country: 'US', region: 'CO', city: 'Denver', postalCode: '80202' },
           },
         ]);
         expect(getShippingMethodsMatchingCart).toHaveBeenCalledWith('cart-id');
@@ -653,8 +653,28 @@ describe('Test express.service.ts', () => {
         const result = await handleExpressShippingCallback(dedicatedBody, paymentId, callbackToken);
 
         expect(getShippingMethodsMatchingCart).not.toHaveBeenCalled();
-        expect(getShippingMethodsMatchingCartLocation).toHaveBeenCalledWith('cart-id', 'US', 'CO');
+        expect(getShippingMethodsMatchingCartLocation).toHaveBeenCalledWith('cart-id', 'US');
         expect(result.statusCode).toBe(200);
+      });
+
+      it('should answer 422 without fallback when commercetools rejects the address', async () => {
+        setup(storedSession({ cartMode: 'dedicated' }));
+        (updateCart as jest.Mock).mockReturnValue(
+          Promise.reject({ statusCode: 400, body: { errors: [{ code: 'MissingTaxRateForCountry' }] } }),
+        );
+
+        const result = await handleExpressShippingCallback(dedicatedBody, paymentId, callbackToken);
+
+        expect(getShippingMethodsMatchingCart).not.toHaveBeenCalled();
+        expect(getShippingMethodsMatchingCartLocation).not.toHaveBeenCalled();
+        expect(result).toEqual({
+          statusCode: 422,
+          body: {
+            type: 'https://docs.mollie.com/reference/errors/unsupported-address',
+            status: 422,
+            detail: 'Cart has no tax rate for US',
+          },
+        });
       });
 
       it('should not write to a cart that is no longer active', async () => {
@@ -674,7 +694,7 @@ describe('Test express.service.ts', () => {
       const result = await handleExpressShippingCallback(body, paymentId, callbackToken);
 
       expect(getPaymentById).toHaveBeenCalledWith(paymentId);
-      expect(getShippingMethodsMatchingCartLocation).toHaveBeenCalledWith('cart-id', 'DE', undefined);
+      expect(getShippingMethodsMatchingCartLocation).toHaveBeenCalledWith('cart-id', 'DE');
       expect(result).toEqual({
         statusCode: 200,
         body: {
@@ -684,13 +704,20 @@ describe('Test express.service.ts', () => {
       expect(updateCart).not.toHaveBeenCalled();
     });
 
-    it('should add the tax to net rates from the expanded tax category', async () => {
+    it('should not offer methods with a net tax rate for the country', async () => {
       setup();
       (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(
-        Promise.resolve([withTaxRates([{ country: 'DE', amount: 0.19, includedInPrice: false }])]),
+        Promise.resolve([
+          { ...withTaxRates([{ country: 'DE', amount: 0.19, includedInPrice: false }]), id: 'sm-net', key: 'net' },
+          shippingMethod,
+        ]),
       );
 
-      expect(optionValues(await handleExpressShippingCallback(body, paymentId, callbackToken))).toEqual(['5.89']);
+      const result = await handleExpressShippingCallback(body, paymentId, callbackToken);
+
+      expect(result.statusCode === 200 && result.body.options.map((option) => option.reference)).toEqual([
+        'key:standard',
+      ]);
     });
 
     it('should use the configured price when the tax category is not expanded', async () => {
@@ -728,11 +755,15 @@ describe('Test express.service.ts', () => {
 
       expect(await handleExpressShippingCallback(body, paymentId, callbackToken)).toEqual({
         statusCode: 422,
-        body: { type: 'unsupported-address', detail: 'No shipping method available for DE' },
+        body: {
+          type: 'https://docs.mollie.com/reference/errors/unsupported-address',
+          status: 422,
+          detail: 'No shipping method available for DE',
+        },
       });
     });
 
-    it('should pass the region as state', async () => {
+    it('should match by country only, not by region', async () => {
       setup();
       (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(Promise.resolve([]));
 
@@ -743,7 +774,7 @@ describe('Test express.service.ts', () => {
       );
 
       expect(getShippingMethodsMatchingCartLocation).toHaveBeenCalledTimes(1);
-      expect(getShippingMethodsMatchingCartLocation).toHaveBeenCalledWith('cart-id', 'DE', 'NRW');
+      expect(getShippingMethodsMatchingCartLocation).toHaveBeenCalledWith('cart-id', 'DE');
     });
 
     it('should answer 422 when no method ships to the address', async () => {
@@ -752,7 +783,11 @@ describe('Test express.service.ts', () => {
 
       expect(await handleExpressShippingCallback(body, paymentId, callbackToken)).toEqual({
         statusCode: 422,
-        body: { type: 'unsupported-address', detail: 'No shipping method available for DE' },
+        body: {
+          type: 'https://docs.mollie.com/reference/errors/unsupported-address',
+          status: 422,
+          detail: 'No shipping method available for DE',
+        },
       });
     });
 
