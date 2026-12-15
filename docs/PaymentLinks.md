@@ -13,7 +13,7 @@ When a Mollie payment fails, the processor creates a single-use Mollie payment l
 
 The processor calls Mollie's [create payment link](https://docs.mollie.com/reference/create-payment-link) endpoint.
 
-The processor creates the link when the Mollie webhook reports the status `failed` for a payment. Payments with the status `canceled` or `expired` get no link. A commercetools payment gets one link at most: if a link ID is already stored, the processor creates no second one.
+The processor creates the link when the Mollie webhook reports the status `failed` for a payment. Payments with the status `canceled` or `expired` get no link. Refunded payments get none either: a refund leaves the Mollie payment `paid`, and the webhook only updates the refund transactions. A commercetools payment gets one link at most: if a link ID is already stored, the processor creates no second one.
 
 The link takes its data from the failed Mollie payment. Where that payment has no product lines or no address, the processor takes them from the cart of the commercetools payment:
 
@@ -36,15 +36,15 @@ Without lines, Mollie does not offer Klarna on the link. If the cart cannot be r
 
 ## Custom fields
 
-The fields belong to the payment custom type. The post-deploy script adds them to an existing type.
+The fields belong to the payment custom type. The post-deploy script adds them to an existing type. The Merchant Center shows them in the custom fields of the payment, under the labels below. `sctm_payment_link_error` is a multi-line text field.
 
-| **Custom field** | **Type** | **Description** |
-| --- | --- | --- |
-| `sctm_payment_link_id` | String | ID of the Mollie payment link (`pl_...`) |
-| `sctm_payment_link_url` | String | URL the customer opens to pay |
-| `sctm_payment_link_expires_at` | DateTime | Expiry date of the link |
-| `sctm_payment_link_error` | String | Reason why a link was not created or re-created. Cleared when a link is created |
-| `sctm_payment_link_recreate` | Boolean | Set to `true` to re-create an expired link. The processor sets it back to `false` |
+| **Custom field** | **Type** | **Merchant Center label (en)** | **Description** |
+| --- | --- | --- | --- |
+| `sctm_payment_link_id` | String | Mollie payment link ID | ID of the Mollie payment link (`pl_...`) |
+| `sctm_payment_link_url` | String | Mollie payment link URL | URL the customer opens to pay |
+| `sctm_payment_link_expires_at` | DateTime | Mollie payment link expiry date | Expiry date of the link |
+| `sctm_payment_link_error` | String | Mollie payment link error | Reason why a link was not created or re-created. Cleared when a link is created |
+| `sctm_payment_link_recreate` | Boolean | Re-create expired Mollie payment link | Set to `true` to re-create an expired link. The processor sets it back to `false` |
 
 ## Settings
 
@@ -65,6 +65,8 @@ Mollie calls the webhook with the payment link ID and the `ctPaymentId` query pa
 2. Checks that its ID equals `ctPaymentId`. Otherwise it ignores the call.
 3. Reads the payments of the link from Mollie.
 4. Adds a transaction of type `Charge` with state `Success` for each paid link payment. The `interactionId` is the Mollie payment ID (`tr_...`), the amount is the paid amount.
+
+The processor sends no capture mode with the link, so Mollie captures link payments immediately. The manual capture from [Capture payment](./CapturePayment.md) does not apply to them.
 
 A repeated webhook adds no second transaction, because the processor skips link payments whose ID is already an `interactionId` on the payment. Failed attempts on the link page are only logged.
 
@@ -105,5 +107,9 @@ ENDPOINT: `https://api.europe-west1.gcp.commercetools.com/{{your_project_key}}/p
 ```
 
 ## Known limitations
+
+- Links are single-use (`reusable: false`). A link cannot be paid a second time.
+- The processor creates a link only for a failed payment. It cannot create one for another payment, for example a cancelled or refunded one. Re-creating works only where a link already exists.
+- Cancelling the commercetools payment does not archive its link in Mollie. The link stays payable until it expires.
 
 If the shop starts a new checkout attempt on the same commercetools payment and the customer also pays the link, the customer pays twice. The connector does not block either path. Refund one of the two charges in that case.
