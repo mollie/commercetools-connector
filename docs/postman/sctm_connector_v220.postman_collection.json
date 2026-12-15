@@ -1,7 +1,7 @@
 {
 	"info": {
 		"_postman_id": "8fb1a9c2-1d84-49cb-8871-5c80b3d92e15",
-		"name": "SCTM Collection v1.3.0",
+		"name": "SCTM Collection v2.2.0",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
 		"_exporter_id": "14200932",
 		"_collection_link": "https://mol-1591.postman.co/workspace/MOL~471ca30a-668a-4dde-88b2-8fa80e5dae88/collection/14200932-8fb1a9c2-1d84-49cb-8871-5c80b3d92e15?action=share&source=collection_link&creator=14200932"
@@ -223,7 +223,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"key\": \"sctm-payment-custom-type\",\n    \"name\": {\n        \"en\": \"SCTM - Payment method custom fields\",\n        \"de\": \"SCTM - Benutzerdefinierte Felder der Zahlungsmethode\"\n    },\n    \"resourceTypeIds\": [\"payment\"],\n    \"fieldDefinitions\": [\n        {\n        \"name\": \"sctm_mollie_profile_id\",\n        \"label\": {\n            \"en\": \"Profile ID\",\n            \"de\": \"Profil-ID\"\n        },\n        \"required\": false,\n        \"type\": {\n            \"name\": \"String\"\n        },\n        \"inputHint\": \"MultiLine\"\n        },\n        {\n        \"name\": \"sctm_payment_methods_request\",\n        \"label\": {\n            \"en\": \"The request object for listing payment methods\",\n            \"de\": \"Das Anforderungsobjekt für die Auflistung der Zahlwege\"\n        },\n        \"required\": false,\n        \"type\": {\n            \"name\": \"String\"\n        },\n        \"inputHint\": \"MultiLine\"\n        },\n        {\n        \"name\": \"sctm_payment_methods_response\",\n        \"label\": {\n            \"en\": \"List of available payment methods\",\n            \"de\": \"Liste der verfügbaren Zahlungsarten\"\n        },\n        \"required\": false,\n        \"type\": {\n            \"name\": \"String\"\n        },\n        \"inputHint\": \"MultiLine\"\n        },\n        {\n        \"name\": \"sctm_create_payment_request\",\n        \"label\": {\n            \"en\": \"The request object for create Mollie payment\",\n            \"de\": \"Das Anforderungsobjekt zum Erstellen der Mollie-Zahlung\"\n        },\n        \"required\": false,\n        \"type\": {\n            \"name\": \"String\"\n        },\n        \"inputHint\": \"MultiLine\"\n        }\n    ]\n}"
+							"raw": "{\n    \"key\": \"sctm-payment-custom-type\",\n    \"name\": {\n        \"en\": \"SCTM - Payment method custom fields\",\n        \"de\": \"SCTM - Benutzerdefinierte Felder der Zahlungsmethode\"\n    },\n    \"resourceTypeIds\": [\n        \"payment\"\n    ],\n    \"fieldDefinitions\": [\n        {\n            \"name\": \"sctm_mollie_profile_id\",\n            \"label\": {\n                \"en\": \"Profile ID\",\n                \"de\": \"Profil-ID\"\n            },\n            \"required\": false,\n            \"type\": {\n                \"name\": \"String\"\n            },\n            \"inputHint\": \"MultiLine\"\n        },\n        {\n            \"name\": \"sctm_payment_methods_request\",\n            \"label\": {\n                \"en\": \"The request object for listing payment methods\",\n                \"de\": \"Das Anforderungsobjekt für die Auflistung der Zahlwege\"\n            },\n            \"required\": false,\n            \"type\": {\n                \"name\": \"String\"\n            },\n            \"inputHint\": \"MultiLine\"\n        },\n        {\n            \"name\": \"sctm_payment_methods_response\",\n            \"label\": {\n                \"en\": \"List of available payment methods\",\n                \"de\": \"Liste der verfügbaren Zahlungsarten\"\n            },\n            \"required\": false,\n            \"type\": {\n                \"name\": \"String\"\n            },\n            \"inputHint\": \"MultiLine\"\n        },\n        {\n            \"name\": \"sctm_create_payment_request\",\n            \"label\": {\n                \"en\": \"The request object for create Mollie payment\",\n                \"de\": \"Das Anforderungsobjekt zum Erstellen der Mollie-Zahlung\"\n            },\n            \"required\": false,\n            \"type\": {\n                \"name\": \"String\"\n            },\n            \"inputHint\": \"MultiLine\"\n        },\n        {\n            \"name\": \"sctm_apple_pay_session_request\",\n            \"label\": {\n                \"en\": \"The request object for inquiring the Apple Pay payment session\",\n                \"de\": \"Das Anfrageobjekt für die Abfrage der Apple Pay-Zahlungssitzung\"\n            },\n            \"required\": false,\n            \"type\": {\n                \"name\": \"String\"\n            },\n            \"inputHint\": \"MultiLine\"\n        },\n        {\n            \"name\": \"sctm_apple_pay_session_response\",\n            \"label\": {\n                \"en\": \"The response object holding the Apple Pay payment session\",\n                \"de\": \"Das Antwortobjekt zur Speicherung der Apple Pay-Zahlungssitzung\"\n            },\n            \"required\": false,\n            \"type\": {\n                \"name\": \"String\"\n            },\n            \"inputHint\": \"MultiLine\"\n        },\n        {\n            \"name\": \"sctm_express_session_request\",\n            \"label\": {\n                \"en\": \"The request object for creating a Mollie Express session\",\n                \"de\": \"Das Anfrageobjekt für die Erstellung einer Mollie Express-Session\"\n            },\n            \"required\": false,\n            \"type\": {\n                \"name\": \"String\"\n            },\n            \"inputHint\": \"MultiLine\"\n        },\n        {\n            \"name\": \"sctm_express_session_response\",\n            \"label\": {\n                \"en\": \"The response object holding the Mollie Express session\",\n                \"de\": \"Das Antwortobjekt zur Speicherung der Mollie Express-Session\"\n            },\n            \"required\": false,\n            \"type\": {\n                \"name\": \"String\"\n            },\n            \"inputHint\": \"MultiLine\"\n        }\n    ]\n}"
 						},
 						"url": {
 							"raw": "{{host}}/{{project-key}}/types",
@@ -578,7 +578,7 @@
 					"response": []
 				}
 			],
-			"description": "To be able to use the connector as well as making the API calls in the next sections to trigger the connector to do its job, you must follow these points below:\n\n1. Install the connector to your merchant center:\n    \n    1. Installing the connector to your merchant center will trigger creating an API extension to listen the changes on `Create` and `Update` a CommerceTools Payment\n        \n    2. It will also create some specific connector's custom fields, here is the list (will be updated continously):\n        \n        1. `sctm-payment-custom-type` on **Payment**, it includes the fields: `sctm_mollie_profile_id`, `sctm_payment_methods_request`, `sctm_payment_methods_response`, `sctm_create_payment_request`\n            \n        2. `sctm_interface_interaction_type` on **Interface Interaction of Payment**, it includes the fields: `sctm_id`, `sctm_action_type`, `sctm_created_at`, `sctm_request`, `sctm_response`\n            \n        3. `sctm_payment_cancel_refund` on **Transaction of Payment**, it includes the fields: `reasonText`, `statusText`\n            \n        4. In case you want to have a look at the details of creating process or want to re-run it manually when got trouble, we have put all the requests you need in this folder, please have a look if necessary.\n            \n2. Update the environments in Postman collection to adapt with your CommerceTools and Mollie credentials\n    \n3. To able to make API calls to CommerceTools endpoints, you absolutely need to obtain the access token from your account, we provide you a request to do that in this folder, just make sure you have updated all your credentials and then you are good to go, whenever a request failed because of invalid token, just need to call it again.  \n    **Notice:** The processor endpoint"
+			"description": "To be able to use the connector as well as making the API calls in the next sections to trigger the connector to do its job, you must follow these points below:\n\n1. Install the connector to your merchant center:\n    \n    1. Installing the connector to your merchant center will trigger creating an API extension to listen the changes on `Create` and `Update` a CommerceTools Payment\n        \n    2. It will also create some specific connector's custom fields, here is the list (will be updated continously):\n        \n        1. `sctm-payment-custom-type` on **Payment**, it includes the fields: `sctm_mollie_profile_id`, `sctm_payment_methods_request`, `sctm_payment_methods_response`, `sctm_create_payment_request`, `sctm_apple_pay_session_request`, `sctm_apple_pay_session_response`, `sctm_express_session_request`, `sctm_express_session_response`\n            \n        2. `sctm_interface_interaction_type` on **Interface Interaction of Payment**, it includes the fields: `sctm_id`, `sctm_action_type`, `sctm_created_at`, `sctm_request`, `sctm_response`\n            \n        3. `sctm_payment_cancel_refund` on **Transaction of Payment**, it includes the fields: `reasonText`, `statusText`\n            \n        4. In case you want to have a look at the details of creating process or want to re-run it manually when got trouble, we have put all the requests you need in this folder, please have a look if necessary.\n            \n2. Update the environments in Postman collection to adapt with your CommerceTools and Mollie credentials\n    \n3. To able to make API calls to CommerceTools endpoints, you absolutely need to obtain the access token from your account, we provide you a request to do that in this folder, just make sure you have updated all your credentials and then you are good to go, whenever a request failed because of invalid token, just need to call it again.  \n    **Notice:** The processor endpoint"
 		},
 		{
 			"name": "II. Connector Requests",
@@ -2038,6 +2038,249 @@
 						}
 					],
 					"description": "# Capture Payment\n\n* [Overview](#overview)\n* [Conditions](#conditions)\n* [Transactions' custom fields](#transactions-custom-fields)\n* [Example payload](#example-payload)\n* [Example response](#example-response)\n\n## Overview\n\nThis feature is to capture the money of an authorized Mollie payment and update transactions with correct status and information.\n\nIt calls Mollie [Capture API](https://docs.mollie.com/reference/captures-api) eventually.\n\nTo trigger the capture for a certain payment, simply update the target pending transaction of type `Charge` with our predefined custom type named `sctm_capture_payment_request`\n\n| **Custom fields** | **Required** | **Description** |\n| --- | --- | --- |\n| `sctm_should_capture` | false | WHEN its value set to `true`, the Processor will start to capture with associated payment information |\n| `sctm_capture_description` | false | Hold the description of the capture |\n\n## Conditions\n\n1. A valid authorized CT payment must contain the two follow transactions:\n    * One with type of `authorization` and state `success`\n    * One with type of `charge` and state `pending`\n2. The ref Mollie payment must have `captureMode` equal to `manual` and `state` equal to `authorized`\n\n## Transactions' custom fields\n\n| Fields                                                                                       | Data type                  | Required | Usage |\n|-----------------------------------------------------------------------------------------------------------|----------------------------------------------|----------|------------------|\n| `sctm_should_capture`                                                                    | `boolean`                           | NO      | If `true`, trigger the capture process |\n| `sctm_capture_description` | `string` | NO | Contain the description for the capture |\n\n## Example payload\n\n```json\nENDPOINT: `https://api.europe-west1.gcp.commercetools.com/{{your_project_key}}/payments/{{payment_id_for_capture}}`\n{\n    \"version\": {{capture_payment_version}},\n    \"actions\": [\n        {\n            \"action\" : \"setTransactionCustomType\",\n            \"type\" : {\n              \"id\" : \"{{capture_type_id}}\",\n              \"typeId\" : \"type\"\n            },\n            \"fields\" : {\n              \"sctm_should_capture\" : true,\n              \"sctm_capture_description\": \"Capture description\"\n            },\n            \"transactionId\" : \"{{capture_transaction_id}}\"\n          }\n    ]\n}\n```\n\n## Example response\n\n```json\n{\n    \"id\": \"ba410236-3135-4037-b61e-10aa82a1ae99\",\n    \"version\": 26,\n    \"versionModifiedAt\": \"2025-02-17T08:12:45.109Z\",\n    \"lastMessageSequenceNumber\": 6,\n    \"createdAt\": \"2025-02-17T08:09:06.565Z\",\n    \"lastModifiedAt\": \"2025-02-17T08:12:45.109Z\",\n    \"lastModifiedBy\": {\n        \"clientId\": \"8a_rNd-HokSybRmRRqdEuh82\",\n        \"isPlatformClient\": false\n    },\n    \"createdBy\": {\n        \"clientId\": \"8a_rNd-HokSybRmRRqdEuh82\",\n        \"isPlatformClient\": false\n    },\n    \"amountPlanned\": {\n        \"type\": \"centPrecision\",\n        \"currencyCode\": \"EUR\",\n        \"centAmount\": 11999,\n        \"fractionDigits\": 2\n    },\n    \"paymentMethodInfo\": {\n        \"paymentInterface\": \"mollie\",\n        \"method\": \"creditcard\",\n        \"name\": {\n            \"en\": \"creditcard\",\n            \"de\": \"creditcard\"\n        }\n    },\n    \"custom\": {\n        \"type\": {\n            \"typeId\": \"type\",\n            \"id\": \"53cdd626-7884-4421-9226-d81ba7038424\"\n        },\n        \"fields\": {\n            \"sctm_payment_methods_request\": \"{\\\"locale\\\":\\\"de_DE\\\",\\\"billingCountry\\\":\\\"DE\\\",\\\"includeWallets\\\":\\\"applepay\\\"}\",\n            \"sctm_mollie_profile_id\": \"pfl_SPkYGiEQjf\",\n            \"sctm_payment_methods_response\": \"{\\\"count\\\":3,\\\"methods\\\":[{\\\"id\\\":\\\"creditcard\\\",\\\"name\\\":{\\\"en-GB\\\":\\\"Card\\\",\\\"de-DE\\\":\\\"Card\\\",\\\"en-US\\\":\\\"Card\\\"},\\\"description\\\":{\\\"en-GB\\\":\\\"\\\",\\\"de-DE\\\":\\\"\\\",\\\"en-US\\\":\\\"\\\"},\\\"image\\\":\\\"https://www.mollie.com/external/icons/payment-methods/creditcard.svg\\\",\\\"order\\\":20},{\\\"id\\\":\\\"applepay\\\",\\\"name\\\":{\\\"en-GB\\\":\\\"Apple Pay\\\",\\\"de-DE\\\":\\\"Apple Pay\\\",\\\"en-US\\\":\\\"Apple Pay\\\"},\\\"description\\\":{\\\"en-GB\\\":\\\"\\\",\\\"de-DE\\\":\\\"\\\",\\\"en-US\\\":\\\"\\\"},\\\"image\\\":\\\"https://www.mollie.com/external/icons/payment-methods/applepay.svg\\\",\\\"order\\\":0},{\\\"id\\\":\\\"banktransfer\\\",\\\"name\\\":{\\\"en-GB\\\":\\\"Bank transfer\\\",\\\"de-DE\\\":\\\"Bank transfer\\\",\\\"en-US\\\":\\\"Bank transfer\\\"},\\\"description\\\":{\\\"en-GB\\\":\\\"\\\",\\\"de-DE\\\":\\\"\\\",\\\"en-US\\\":\\\"\\\"},\\\"image\\\":\\\"https://www.mollie.com/external/icons/payment-methods/banktransfer.svg\\\",\\\"order\\\":0}]}\",\n            \"sctm_create_payment_request\": \"{\\\"description\\\":\\\"Testing creating Mollie payment\\\",\\\"redirectUrl\\\":\\\"http://localhost:3000/thank-you?orderId=ae22-e03f-aab1\\\",\\\"billingAddress\\\":{\\\"givenName\\\":\\\"thach\\\",\\\"familyName\\\":\\\"dang\\\",\\\"streetAndNumber\\\":\\\"Am campus 5\\\",\\\"postalCode\\\":\\\"48721\\\",\\\"city\\\":\\\"Gescher\\\",\\\"country\\\":\\\"DE\\\",\\\"phone\\\":\\\"49254287030\\\",\\\"email\\\":\\\"t.dang@shopmacher.de\\\"},\\\"shippingAddress\\\":{\\\"givenName\\\":\\\"thach\\\",\\\"familyName\\\":\\\"dang\\\",\\\"streetAndNumber\\\":\\\"Am campus 5\\\",\\\"postalCode\\\":\\\"48721\\\",\\\"city\\\":\\\"Gescher\\\",\\\"country\\\":\\\"DE\\\",\\\"phone\\\":\\\"49254287030\\\",\\\"email\\\":\\\"t.dang@shopmacher.de\\\"},\\\"billingEmail\\\":\\\"t.dang@shopmacher.de\\\",\\\"cardToken\\\":\\\"tkn_h3mrzMtest\\\",\\\"lines\\\":[{\\\"description\\\":\\\"Geometrischer Kissenbezug\\\",\\\"quantity\\\":1,\\\"quantityUnit\\\":\\\"pcs\\\",\\\"unitPrice\\\":{\\\"currency\\\":\\\"EUR\\\",\\\"value\\\":\\\"19.99\\\"},\\\"totalAmount\\\":{\\\"currency\\\":\\\"EUR\\\",\\\"value\\\":\\\"19.99\\\"}}],\\\"captureMode\\\":\\\"manual\\\"}\"\n        }\n    },\n    \"paymentStatus\": {\n        \"interfaceText\": \"initial\"\n    },\n    \"transactions\": [\n        {\n            \"id\": \"0c80239c-ade7-4556-a871-f4317759be10\",\n            \"timestamp\": \"2025-02-17T08:09:36.000Z\",\n            \"type\": \"Charge\",\n            \"amount\": {\n                \"type\": \"centPrecision\",\n                \"currencyCode\": \"EUR\",\n                \"centAmount\": 11999,\n                \"fractionDigits\": 2\n            },\n            \"interactionId\": \"tr_mDmhmxTzkX\",\n            \"state\": \"Success\",\n            \"custom\": {\n                \"type\": {\n                    \"typeId\": \"type\",\n                    \"id\": \"418c568c-15a5-4418-9698-a81edcffc471\"\n                },\n                \"fields\": {\n                    \"sctm_should_capture\": true,\n                    \"sctm_capture_description\": \"Capture on 2025-02-17T08:12:42.171Z\"\n                }\n            }\n        },\n        {\n            \"id\": \"d39ed5fc-f8ae-405b-ae99-3f713d243da0\",\n            \"type\": \"Authorization\",\n            \"amount\": {\n                \"type\": \"centPrecision\",\n                \"currencyCode\": \"EUR\",\n                \"centAmount\": 11999,\n                \"fractionDigits\": 2\n            },\n            \"interactionId\": \"tr_mDmhmxTzkX\",\n            \"state\": \"Success\"\n        }\n    ],\n    \"interfaceInteractions\": [\n        {\n            \"type\": {\n                \"typeId\": \"type\",\n                \"id\": \"9d9b436c-58cc-4f2e-a393-0fbd05ba0193\"\n            },\n            \"fields\": {\n                \"sctm_id\": \"6e134208-fdfe-453f-928e-8ab44d9b10ec\",\n                \"sctm_action_type\": \"createPayment\",\n                \"sctm_created_at\": \"2025-02-17T08:09:36+00:00\",\n                \"sctm_request\": \"{\\\"transactionId\\\":\\\"0c80239c-ade7-4556-a871-f4317759be10\\\",\\\"paymentMethod\\\":\\\"creditcard\\\"}\",\n                \"sctm_response\": \"{\\\"molliePaymentId\\\":\\\"tr_mDmhmxTzkX\\\",\\\"checkoutUrl\\\":\\\"https://www.mollie.com/checkout/test-mode?method=creditcard&token=6.8hhrnm\\\",\\\"transactionId\\\":\\\"0c80239c-ade7-4556-a871-f4317759be10\\\"}\"\n            }\n        }\n    ]\n}\n```\n"
+				},
+				{
+					"name": "Express Checkout",
+					"description": "Creates a Mollie session for Express Components. See docs/ExpressCheckout.md. The cart needs shipping mode `Single` and a tax category with prices including tax (`{{tax-category-id}}`). The session is created on the payment update, after the payment is attached to the cart.",
+					"item": [
+						{
+							"name": "1. Create Cart",
+							"event": [
+								{
+									"listen": "test",
+									"script": {
+										"exec": [
+											"tests[\"Status code \" + responseCode.code] = responseCode.code === 200 || responseCode.code === 201;",
+											"var data = JSON.parse(responseBody);",
+											"if(data.id){",
+											"    pm.environment.set(\"cart-id\", data.id);",
+											"}",
+											"if(data.version){",
+											"    pm.environment.set(\"cart-version\", data.version);",
+											"}",
+											""
+										],
+										"type": "text/javascript",
+										"packages": {}
+									}
+								}
+							],
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{host}}/{{project-key}}/carts",
+									"host": [
+										"{{host}}"
+									],
+									"path": [
+										"{{project-key}}",
+										"carts"
+									]
+								},
+								"description": "Cart with shipping mode `Single` (default).",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n    \"currency\": \"EUR\",\n    \"country\": \"DE\",\n    \"customLineItems\": [\n        {\n            \"name\": {\n                \"en\": \"T-Shirt\"\n            },\n            \"slug\": \"express-t-shirt\",\n            \"quantity\": 1,\n            \"money\": {\n                \"currencyCode\": \"EUR\",\n                \"centAmount\": 2500\n            },\n            \"taxCategory\": {\n                \"typeId\": \"tax-category\",\n                \"id\": \"{{tax-category-id}}\"\n            }\n        }\n    ]\n}"
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "2. Create Payment",
+							"event": [
+								{
+									"listen": "test",
+									"script": {
+										"exec": [
+											"tests[\"Status code \" + responseCode.code] = responseCode.code === 200 || responseCode.code === 201;",
+											"var data = JSON.parse(responseBody);",
+											"if(data.id){",
+											"    pm.environment.set(\"payment-id\", data.id);",
+											"}",
+											"if(data.version){",
+											"    pm.environment.set(\"payment-version\", data.version);",
+											"}",
+											""
+										],
+										"type": "text/javascript",
+										"packages": {}
+									}
+								}
+							],
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{host}}/{{project-key}}/payments",
+									"host": [
+										"{{host}}"
+									],
+									"path": [
+										"{{project-key}}",
+										"payments"
+									]
+								},
+								"description": "`amountPlanned` = cart total. With dynamic shipping it excludes shipping.",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n    \"amountPlanned\": {\n        \"currencyCode\": \"EUR\",\n        \"centAmount\": 2500,\n        \"fractionDigits\": 2\n    },\n    \"paymentMethodInfo\": {\n        \"paymentInterface\": \"Mollie\"\n    },\n    \"custom\": {\n        \"type\": {\n            \"typeId\": \"type\",\n            \"key\": \"sctm-payment-custom-type\"\n        },\n        \"fields\": {}\n    }\n}"
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "3. Add Payment to Cart",
+							"event": [
+								{
+									"listen": "test",
+									"script": {
+										"exec": [
+											"tests[\"Status code \" + responseCode.code] = responseCode.code === 200 || responseCode.code === 201;",
+											"var data = JSON.parse(responseBody);",
+											"if(data.id){",
+											"    pm.environment.set(\"cart-id\", data.id);",
+											"}",
+											"if(data.version){",
+											"    pm.environment.set(\"cart-version\", data.version);",
+											"}",
+											""
+										],
+										"type": "text/javascript",
+										"packages": {}
+									}
+								}
+							],
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{host}}/{{project-key}}/carts/{{cart-id}}",
+									"host": [
+										"{{host}}"
+									],
+									"path": [
+										"{{project-key}}",
+										"carts",
+										"{{cart-id}}"
+									]
+								},
+								"description": "The connector loads the cart through the payment, so attach it before requesting the session.",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n    \"version\": {{cart-version}},\n    \"actions\": [\n        {\n            \"action\": \"addPayment\",\n            \"payment\": {\n                \"typeId\": \"payment\",\n                \"id\": \"{{payment-id}}\"\n            }\n        }\n    ]\n}"
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "4. Create Express Session",
+							"event": [
+								{
+									"listen": "test",
+									"script": {
+										"exec": [
+											"tests[\"Status code \" + responseCode.code] = responseCode.code === 200 || responseCode.code === 201;",
+											"var data = JSON.parse(responseBody);",
+											"if(data.id){",
+											"    pm.environment.set(\"payment-id\", data.id);",
+											"}",
+											"if(data.version){",
+											"    pm.environment.set(\"payment-version\", data.version);",
+											"}",
+											"var response = data.custom && data.custom.fields && data.custom.fields.sctm_express_session_response;",
+											"if(response){",
+											"    pm.environment.set(\"express-client-access-token\", JSON.parse(response).clientAccessToken);",
+											"}",
+											""
+										],
+										"type": "text/javascript",
+										"packages": {}
+									}
+								}
+							],
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{host}}/{{project-key}}/payments/{{payment-id}}",
+									"host": [
+										"{{host}}"
+									],
+									"path": [
+										"{{project-key}}",
+										"payments",
+										"{{payment-id}}"
+									]
+								},
+								"description": "The connector creates the session, writes `sctm_express_session_response` and clears the request field. Mount the component with `clientAccessToken`. When the cart changes, update `amountPlanned` and send the request again.",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n    \"version\": {{payment-version}},\n    \"actions\": [\n        {\n            \"action\": \"setCustomField\",\n            \"name\": \"sctm_express_session_request\",\n            \"value\": \"{\\\"description\\\": \\\"Order 10001\\\", \\\"redirectUrl\\\": \\\"https://shop.example.com/checkout/return\\\", \\\"shipping\\\": \\\"dynamic\\\", \\\"lines\\\": [{\\\"type\\\": \\\"physical\\\", \\\"description\\\": \\\"T-Shirt\\\", \\\"quantity\\\": 1, \\\"unitPrice\\\": {\\\"currency\\\": \\\"EUR\\\", \\\"value\\\": \\\"25.00\\\"}, \\\"totalAmount\\\": {\\\"currency\\\": \\\"EUR\\\", \\\"value\\\": \\\"25.00\\\"}, \\\"sku\\\": \\\"TS-001\\\"}]}\"\n        }\n    ]\n}"
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "5. Get Payment by id",
+							"event": [
+								{
+									"listen": "test",
+									"script": {
+										"exec": [
+											"tests[\"Status code \" + responseCode.code] = responseCode.code === 200 || responseCode.code === 201;",
+											"var data = JSON.parse(responseBody);",
+											"if(data.id){",
+											"    pm.environment.set(\"payment-id\", data.id);",
+											"}",
+											"if(data.version){",
+											"    pm.environment.set(\"payment-version\", data.version);",
+											"}",
+											""
+										],
+										"type": "text/javascript",
+										"packages": {}
+									}
+								}
+							],
+							"request": {
+								"method": "GET",
+								"url": {
+									"raw": "{{host}}/{{project-key}}/payments/{{payment-id}}",
+									"host": [
+										"{{host}}"
+									],
+									"path": [
+										"{{project-key}}",
+										"payments",
+										"{{payment-id}}"
+									]
+								},
+								"description": "After the wallet payment the webhook adds a `Charge` (or `Authorization`) transaction with `interactionId` = Mollie payment id."
+							},
+							"response": []
+						}
+					]
 				},
 				{
 					"name": "Health check",

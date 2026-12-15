@@ -58,7 +58,7 @@ import { makeCTMoney, shouldRefundStatusUpdate } from '../../src/utils/mollie.ut
 import { getCartFromPayment, updateCart } from '../../src/commercetools/cart.commercetools';
 import { calculateTotalSurchargeAmount } from '../../src/utils/app.utils';
 import { removeCartMollieCustomLineItem } from '../../src/service/cart.service';
-import { handleExpressPaymentWebhook } from '../../src/service/express.service';
+import { getDuplicatePaymentFlag, handleExpressPaymentWebhook } from '../../src/service/express.service';
 import {
   CreateCaptureParameters,
   MolliePayment,
@@ -79,6 +79,7 @@ jest.mock('../../src/commercetools/extensions.commercetools', () => ({
 
 jest.mock('./../../src/service/express.service', () => ({
   handleExpressPaymentWebhook: jest.fn(),
+  getDuplicatePaymentFlag: jest.fn(() => []),
 }));
 
 jest.mock('../../src/commercetools/payment.commercetools', () => ({
@@ -2400,6 +2401,38 @@ describe('Test handlePaymentWebhook', () => {
     await handlePaymentWebhook('tr_regular');
 
     expect(handleExpressPaymentWebhook).not.toHaveBeenCalled();
+  });
+
+  it('should add the duplicate payment flag to the regular update', async () => {
+    const mollie = {
+      id: 'tr_regular',
+      status: 'paid',
+      method: 'creditcard',
+      amount: { currency: 'EUR', value: '10.00' },
+    };
+    const payment = {
+      id: 'payment-id',
+      version: 1,
+      transactions: [
+        { id: 'tx-express', type: 'Charge', state: 'Success', interactionId: 'tr_express' },
+        { id: 'tx-regular', type: 'Charge', state: 'Pending', interactionId: 'tr_regular' },
+      ],
+    };
+    const duplicateFlag = {
+      action: 'addInterfaceInteraction',
+      fields: { sctm_action_type: 'expressDuplicatePayment' },
+    };
+    (getPaymentById as jest.Mock).mockReturnValue(mollie);
+    (findPaymentsByMolliePaymentId as jest.Mock).mockReturnValue([payment]);
+    (listPaymentRefunds as jest.Mock).mockReturnValue(Promise.resolve([]));
+    (getDuplicatePaymentFlag as jest.Mock).mockReturnValueOnce([duplicateFlag]);
+    const stateChange = { action: 'changeTransactionState', transactionId: 'tx-regular', state: 'Success' };
+    (changeTransactionState as jest.Mock).mockReturnValueOnce(stateChange);
+
+    await handlePaymentWebhook('tr_regular');
+
+    expect(getDuplicatePaymentFlag).toHaveBeenCalledWith(payment, mollie);
+    expect(updatePayment).toHaveBeenCalledWith(payment, [stateChange, duplicateFlag]);
   });
 
   it('should reject a payment without matching transaction that is no Express payment', async () => {

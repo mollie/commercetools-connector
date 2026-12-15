@@ -88,7 +88,7 @@ import { getCartFromPayment, updateCart } from '../commercetools/cart.commerceto
 import { removeCartMollieCustomLineItem } from './cart.service';
 import { logger } from '../utils/logger.utils';
 import { toErrorLog } from '../utils/error.utils';
-import { handleExpressPaymentWebhook } from './express.service';
+import { getDuplicatePaymentFlag, handleExpressPaymentWebhook } from './express.service';
 
 /**
  * Validates and sorts the payment methods.
@@ -358,6 +358,7 @@ export const handlePaymentWebhook = async (paymentId: string): Promise<boolean> 
   }
 
   const action = getPaymentStatusUpdateAction(ctPayment.transactions as Transaction[], molliePayment);
+  action.push(...getDuplicatePaymentFlag(ctPayment, molliePayment));
 
   // If refunds are present, update their status
   const refunds = await listPaymentRefunds(molliePayment.id);

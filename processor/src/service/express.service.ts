@@ -6,6 +6,7 @@ import {
   Payment,
   PaymentUpdateAction,
   ShippingMethod,
+  Transaction,
 } from '@commercetools/platform-sdk';
 import { HttpDestination } from '@commercetools/platform-sdk/dist/declarations/src/generated/models/extension';
 import { PaymentResponse as MPayment, PaymentResponseStatus } from 'mollie-api-typescript/models';
@@ -70,14 +71,8 @@ const getExtensionUrl = async (): Promise<string> =>
 export const handleCreateExpressSession = async (ctPayment: Payment): Promise<ControllerResponseType> => {
   const request = parseExpressSessionRequest(ctPayment);
 
-  const hasOpenOrPaidTransaction = ctPayment.transactions.some(
-    (transaction) =>
-      (transaction.type === CTTransactionType.Charge || transaction.type === CTTransactionType.Authorization) &&
-      (transaction.state === CTTransactionState.Success || transaction.state === CTTransactionState.Pending),
-  );
-
-  if (hasOpenOrPaidTransaction) {
-    throw new CustomError(400, `${EXPRESS_LOG_PREFIX} - Payment already has a pending or successful transaction`);
+  if (findPaidTransaction(ctPayment)) {
+    throw new CustomError(400, `${EXPRESS_LOG_PREFIX} - Payment already has a successful transaction`);
   }
 
   const shipping = request.shipping ?? 'none';
@@ -151,6 +146,37 @@ const hasFlag = (ctPayment: Payment, type: string, molliePaymentId: string): boo
         molliePaymentId,
       ),
   );
+
+// Express and the regular checkout share one payment; the first paid Mollie payment wins.
+const findPaidTransaction = (ctPayment: Payment, exceptMolliePaymentId?: string): Transaction | undefined =>
+  ctPayment.transactions.find(
+    (transaction) =>
+      (transaction.type === CTTransactionType.Charge || transaction.type === CTTransactionType.Authorization) &&
+      transaction.state === CTTransactionState.Success &&
+      (exceptMolliePaymentId === undefined || transaction.interactionId !== exceptMolliePaymentId),
+  );
+
+export const getDuplicatePaymentFlag = (ctPayment: Payment, molliePayment: MPayment): PaymentUpdateAction[] => {
+  if (molliePaymentToCTStatusMap[molliePayment.status] !== CTTransactionState.Success) {
+    return [];
+  }
+
+  const paid = findPaidTransaction(ctPayment, molliePayment.id);
+  if (!paid || hasFlag(ctPayment, ExpressInterfaceInteractionTypes.duplicatePayment, molliePayment.id)) {
+    return [];
+  }
+
+  logger.error(
+    `${EXPRESS_LOG_PREFIX} - Payment ${molliePayment.id} paid after ${paid.interactionId}, CommerceTools Payment ID: ${ctPayment.id}`,
+  );
+
+  return [
+    flag(ExpressInterfaceInteractionTypes.duplicatePayment, molliePayment, {
+      paidInteractionId: paid.interactionId,
+      amount: molliePayment.amount,
+    }),
+  ];
+};
 
 // The SDK strips `reference` from payment lines, so they are read from the API directly.
 const getShippingFeeReference = async (molliePayment: MPayment): Promise<string | undefined> => {
@@ -351,6 +377,15 @@ export const handleExpressPaymentWebhook = async (molliePayment: MPayment): Prom
           amount: molliePayment.amount,
         }),
       ]);
+    }
+
+    return true;
+  }
+
+  if (findPaidTransaction(ctPayment)) {
+    const duplicateFlag = getDuplicatePaymentFlag(ctPayment, molliePayment);
+    if (duplicateFlag.length) {
+      await updatePayment(ctPayment, duplicateFlag);
     }
 
     return true;

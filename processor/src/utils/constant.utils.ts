@@ -187,6 +187,7 @@ export const EXPRESS_SESSION_REF_METADATA_KEY = 'sessionRef';
 
 export const ExpressInterfaceInteractionTypes = {
   stalePayment: 'expressStalePayment',
+  duplicatePayment: 'expressDuplicatePayment',
   writeBackFailed: 'expressWriteBackFailed',
   amountMismatch: 'expressAmountMismatch',
   unreadableSession: 'expressUnreadableSession',

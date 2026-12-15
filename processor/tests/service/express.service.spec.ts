@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { Cart, Payment } from '@commercetools/platform-sdk';
 import { PaymentResponse as MPayment } from 'mollie-api-typescript/models';
 import {
+  getDuplicatePaymentFlag,
   handleCreateExpressSession,
   handleExpressPaymentWebhook,
   handleExpressShippingCallback,
@@ -186,7 +187,6 @@ describe('Test express.service.ts', () => {
 
     it.each([
       ['Charge', 'Success'],
-      ['Charge', 'Pending'],
       ['Authorization', 'Success'],
     ])('should refuse a new session when the payment has a %s transaction in state %s', async (type, state) => {
       setup();
@@ -198,8 +198,24 @@ describe('Test express.service.ts', () => {
             transactions: [{ type, state }],
           } as unknown as Partial<Payment>),
         ),
-      ).rejects.toThrow('Payment already has a pending or successful transaction');
+      ).rejects.toThrow('Payment already has a successful transaction');
       expect(createMollieSession).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['Charge', 'Pending'],
+      ['Authorization', 'Pending'],
+    ])('should allow a new session while a %s transaction is %s (first paid wins)', async (type, state) => {
+      setup();
+      const request = { description: 'Order 1', redirectUrl: 'https://shop.test/return', lines: [line] };
+
+      const result = await handleCreateExpressSession(
+        ctPayment({ sctm_express_session_request: JSON.stringify(request) }, {
+          transactions: [{ type, state, interactionId: 'tr_redirect' }],
+        } as unknown as Partial<Payment>),
+      );
+
+      expect(result.statusCode).toBe(201);
     });
 
     it('should allow a new session after a failed transaction', async () => {
@@ -372,6 +388,129 @@ describe('Test express.service.ts', () => {
 
       expect(result).toBe(true);
       expect(updatePayment).not.toHaveBeenCalled();
+    });
+
+    it.each(['Charge', 'Authorization'])(
+      'should flag a payment made after another paid %s once, without write back or transaction',
+      async (type) => {
+        const payment = ctPayment({ sctm_express_session_response: storedSession() }, {
+          transactions: [{ type, state: 'Success', interactionId: 'tr_redirect' }],
+        } as unknown as Partial<Payment>);
+        (getPaymentById as jest.Mock).mockReturnValue(Promise.resolve(payment));
+
+        const result = await handleExpressPaymentWebhook(molliePayment());
+
+        expect(result).toBe(true);
+        expect(getCartFromPayment).not.toHaveBeenCalled();
+        expect(updateCart).not.toHaveBeenCalled();
+        expect(updatePayment).toHaveBeenCalledTimes(1);
+        const actions = (updatePayment as jest.Mock).mock.calls[0][1] as any[];
+        expect(actions).toHaveLength(1);
+        expect(actions[0]).toMatchObject({
+          action: 'addInterfaceInteraction',
+          fields: { sctm_action_type: 'expressDuplicatePayment' },
+        });
+        expect(JSON.parse(actions[0].fields.sctm_response)).toMatchObject({ paidInteractionId: 'tr_redirect' });
+      },
+    );
+
+    it('should not flag a duplicate payment twice', async () => {
+      const payment = ctPayment({ sctm_express_session_response: storedSession() }, {
+        transactions: [{ type: 'Charge', state: 'Success', interactionId: 'tr_redirect' }],
+        interfaceInteractions: [
+          {
+            fields: {
+              sctm_action_type: 'expressDuplicatePayment',
+              sctm_request: JSON.stringify({ molliePaymentId: 'tr_123' }),
+            },
+          },
+        ],
+      } as unknown as Partial<Payment>);
+      (getPaymentById as jest.Mock).mockReturnValue(Promise.resolve(payment));
+
+      expect(await handleExpressPaymentWebhook(molliePayment())).toBe(true);
+      expect(updatePayment).not.toHaveBeenCalled();
+    });
+
+    it('should neither book nor flag an unpaid payment when another payment is already paid', async () => {
+      const payment = ctPayment({ sctm_express_session_response: storedSession() }, {
+        transactions: [{ type: 'Charge', state: 'Success', interactionId: 'tr_redirect' }],
+      } as unknown as Partial<Payment>);
+      (getPaymentById as jest.Mock).mockReturnValue(Promise.resolve(payment));
+
+      expect(await handleExpressPaymentWebhook(molliePayment({ status: 'pending' }))).toBe(true);
+      expect(updatePayment).not.toHaveBeenCalled();
+      expect(updateCart).not.toHaveBeenCalled();
+    });
+
+    it('should book the payment when another Mollie payment of the payment is only pending', async () => {
+      const payment = ctPayment({ sctm_express_session_response: storedSession() }, {
+        transactions: [{ type: 'Charge', state: 'Pending', interactionId: 'tr_redirect' }],
+      } as unknown as Partial<Payment>);
+      (getPaymentById as jest.Mock).mockReturnValue(Promise.resolve(payment));
+      (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve(cart));
+      (updateCart as jest.Mock).mockReturnValue(
+        Promise.resolve({ ...cart, totalPrice: { currencyCode: 'EUR', centAmount: 1495 } }),
+      );
+
+      expect(await handleExpressPaymentWebhook(molliePayment())).toBe(true);
+      const actions = (updatePayment as jest.Mock).mock.calls[0][1] as any[];
+      expect(actions.at(-1)).toMatchObject({
+        action: 'addTransaction',
+        transaction: { type: 'Charge', state: 'Success', interactionId: 'tr_123' },
+      });
+    });
+
+    describe('getDuplicatePaymentFlag', () => {
+      const paidPayment = (overrides: Record<string, unknown> = {}) =>
+        ctPayment({}, {
+          transactions: [
+            { type: 'Charge', state: 'Success', interactionId: 'tr_express' },
+            { type: 'Charge', state: 'Pending', interactionId: 'tr_123' },
+          ],
+          ...overrides,
+        } as unknown as Partial<Payment>);
+
+      it('should flag a payment that is paid after another one', () => {
+        const actions = getDuplicatePaymentFlag(paidPayment(), molliePayment());
+
+        expect(actions).toHaveLength(1);
+        expect(actions[0]).toMatchObject({ fields: { sctm_action_type: 'expressDuplicatePayment' } });
+        expect(JSON.parse((actions[0] as any).fields.sctm_response)).toMatchObject({ paidInteractionId: 'tr_express' });
+      });
+
+      it.each(['pending', 'open', 'failed', 'expired', 'canceled'])(
+        'should not flag a payment in status %s',
+        (status) => {
+          expect(getDuplicatePaymentFlag(paidPayment(), molliePayment({ status }))).toEqual([]);
+        },
+      );
+
+      it('should not flag the capture of the same Mollie payment', () => {
+        const payment = ctPayment({}, {
+          transactions: [
+            { type: 'Authorization', state: 'Success', interactionId: 'tr_123' },
+            { type: 'Charge', state: 'Success', interactionId: 'tr_123' },
+          ],
+        } as unknown as Partial<Payment>);
+
+        expect(getDuplicatePaymentFlag(payment, molliePayment())).toEqual([]);
+      });
+
+      it('should not flag a payment twice', () => {
+        const payment = paidPayment({
+          interfaceInteractions: [
+            {
+              fields: {
+                sctm_action_type: 'expressDuplicatePayment',
+                sctm_request: JSON.stringify({ molliePaymentId: 'tr_123' }),
+              },
+            },
+          ],
+        });
+
+        expect(getDuplicatePaymentFlag(payment, molliePayment())).toEqual([]);
+      });
     });
 
     it('should write back to the cart, then add the transaction and paid amount', async () => {

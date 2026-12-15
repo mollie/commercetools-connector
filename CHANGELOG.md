@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 Added
 
 - Express checkout with Mollie sessions: session creation via `sctm_express_session_request`, webhook matching through session metadata, write back of customer data and shipping method to the cart
+- Payment custom fields `sctm_express_session_request` and `sctm_express_session_response`, added to the payment custom type on deploy
 - Dynamic shipping options endpoint `POST /express/shipping-options`, based on the shipping methods matching the cart and the wallet country
 - Express sessions require a cart with shipping mode `Single`; carts with shipping mode `Multiple` are rejected with 400
 - Express does not support addresses on state level: the wallet region is written to `region`, never to `state`, so zones and tax rates with a state do not apply
@@ -19,6 +20,7 @@ Changed
 
 - The metadata key `sessionRef` is reserved for Express sessions and removed from the metadata of regular payments
 - The webhook matches payments by transaction `interactionId` first and uses the Express metadata only for payments without a match
+- Express and the regular checkout share one payment, the first paid Mollie payment wins: a pending redirect payment does not block Express sessions, and a payment paid after another one is flagged `expressDuplicatePayment` (Express: not booked, regular: booked)
 
 ## v2.1.0
 
