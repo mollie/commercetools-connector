@@ -1480,6 +1480,19 @@ describe('Test handleCreatePayment', () => {
       expect(actual.statusCode).toBe(201);
     });
 
+    it.each(['wero', 'bizum', 'vipps', 'mobilepay', 'swish', 'riverty'])(
+      'should create a %s payment through the Mollie client',
+      async (method) => {
+        (createMollieCreatePaymentParams as jest.Mock).mockReturnValueOnce({ method });
+        (createMolliePayment as jest.Mock).mockReturnValueOnce(createdPayment);
+
+        await handleCreatePayment(CTPayment);
+
+        expect(createMolliePayment).toHaveBeenCalledWith({ method });
+        expect(createPaymentWithCustomMethod).not.toHaveBeenCalled();
+      },
+    );
+
     it('should create the payment with a direct API call when the client does not list the method', async () => {
       (createMollieCreatePaymentParams as jest.Mock).mockReturnValueOnce({ method: 'newmethod' });
       (createPaymentWithCustomMethod as jest.Mock).mockReturnValueOnce(createdPayment);

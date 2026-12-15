@@ -23,10 +23,48 @@ We started 20 years ago when we launched a more direct, affordable way for compa
 
 - [Mollie hosted checkout](https://docs.mollie.com/payments/hosted-checkout) based payment methods.
   - Note: since the integration relies on the usage of Mollie checkout environment it does not need to process sensitive credit card data and thus is fully PCI DSS **compliant**.
+- [Supported payment methods](#supported-payment-methods)
 - Asynchronous notifications handling via [processor module](#processor-module).
 - Making payments
 - Cancelations
 - Refunds
+
+### Supported payment methods
+
+The connector accepts the following Mollie method IDs in `paymentMethodInfo.method`. A method is offered only once it is activated on your Mollie profile. Currencies and countries per method are listed in the [Mollie payment methods documentation](https://docs.mollie.com/docs/payment-methods).
+
+| Method | ID | Notes |
+| --- | --- | --- |
+| Alma | `alma` | |
+| Apple Pay | `applepay` | |
+| Bancomat Pay | `bancomatpay` | |
+| Bancontact | `bancontact` | |
+| Bank transfer | `banktransfer` | |
+| Bizum | `bizum` | Beta at Mollie. EUR. Requires `billingAddress.phone` |
+| BLIK | `blik` | |
+| Credit card | `creditcard` | |
+| EPS | `eps` | |
+| Gift card | `giftcard` | |
+| iDEAL | `ideal` | |
+| in3 | `in3` | |
+| KBC/CBC | `kbc` | |
+| Klarna | `klarna` | |
+| MB Way | `mbway` | |
+| MobilePay | `mobilepay` | Beta at Mollie. DKK, EUR. `billingAddress.phone` recommended |
+| Multibanco | `multibanco` | |
+| Pay by Bank | `paybybank` | |
+| Payconiq | `payconiq` | |
+| PayPal | `paypal` | |
+| Przelewy24 | `przelewy24` | |
+| Riverty | `riverty` | |
+| Satispay | `satispay` | |
+| Swish | `swish` | SEK |
+| Trustly | `trustly` | |
+| TWINT | `twint` | |
+| Vipps | `vipps` | Beta at Mollie. NOK. `billingAddress.phone` recommended |
+| Wero | `wero` | Beta at Mollie. EUR |
+
+Phone numbers are passed in `billingAddress.phone` of `sctm_create_payment_request`, in E.164 format, for example `+4712345678`.
 
 ## Prerequisite
 

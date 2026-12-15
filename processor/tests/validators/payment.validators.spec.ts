@@ -202,6 +202,9 @@ describe('hasValidPaymentMethod', () => {
     expect(hasValidPaymentMethod('applepay')).toBe(true);
     expect(hasValidPaymentMethod('paypal')).toBe(true);
     expect(hasValidPaymentMethod('wero')).toBe(true);
+    expect(hasValidPaymentMethod('bizum')).toBe(true);
+    expect(hasValidPaymentMethod('vipps')).toBe(true);
+    expect(hasValidPaymentMethod('mobilepay')).toBe(true);
   });
 
   it('should return false if the payment method is defined and is not supported by Mollie', () => {

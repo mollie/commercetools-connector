@@ -786,6 +786,182 @@
       "createdAt": "2025-06-23T04:09:11.120Z",
       "lastModifiedAt": "2025-06-23T04:09:25.178Z",
       "__typename": "CustomObject"
-  }
+    },
+    {
+      "id": "e4c30491-51cb-4695-bdcf-e85a205481c7",
+      "container": "sctm-app-methods",
+      "key": "wero",
+      "value": {
+        "id": "wero",
+        "technicalName": "Wero",
+        "name": {
+          "de-DE": "Wero",
+          "pl-PL": "Wero",
+          "it-IT": "Wero",
+          "fr-FR": "Wero",
+          "de-CH": "Wero",
+          "nl-NL": "Wero",
+          "de-BE": "Wero",
+          "es-ES": "Wero",
+          "de-AT": "Wero",
+          "en-GB": "Wero",
+          "pt-PT": "Wero",
+          "sv-SE": "Wero"
+        },
+        "description": {
+          "de-DE": "",
+          "pl-PL": "",
+          "it-IT": "",
+          "fr-FR": "",
+          "de-CH": "",
+          "nl-NL": "",
+          "de-BE": "",
+          "es-ES": "",
+          "de-AT": "",
+          "en-GB": "",
+          "pt-PT": "",
+          "sv-SE": ""
+        },
+        "imageUrl": "https://www.mollie.com/external/icons/payment-methods/wero.svg",
+        "status": "Active",
+        "displayOrder": 0
+      },
+      "version": 2,
+      "createdAt": "2025-06-23T04:09:11.120Z",
+      "lastModifiedAt": "2025-06-23T04:09:25.178Z",
+      "__typename": "CustomObject"
+    },
+    {
+      "id": "32dfd42d-2afb-4af1-a24b-299e171e7405",
+      "container": "sctm-app-methods",
+      "key": "bizum",
+      "value": {
+        "id": "bizum",
+        "technicalName": "Bizum",
+        "name": {
+          "de-DE": "Bizum",
+          "pl-PL": "Bizum",
+          "it-IT": "Bizum",
+          "fr-FR": "Bizum",
+          "de-CH": "Bizum",
+          "nl-NL": "Bizum",
+          "de-BE": "Bizum",
+          "es-ES": "Bizum",
+          "de-AT": "Bizum",
+          "en-GB": "Bizum",
+          "pt-PT": "Bizum",
+          "sv-SE": "Bizum"
+        },
+        "description": {
+          "de-DE": "",
+          "pl-PL": "",
+          "it-IT": "",
+          "fr-FR": "",
+          "de-CH": "",
+          "nl-NL": "",
+          "de-BE": "",
+          "es-ES": "",
+          "de-AT": "",
+          "en-GB": "",
+          "pt-PT": "",
+          "sv-SE": ""
+        },
+        "imageUrl": "https://www.mollie.com/external/icons/payment-methods/bizum.svg",
+        "status": "Active",
+        "displayOrder": 0
+      },
+      "version": 2,
+      "createdAt": "2025-06-23T04:09:11.120Z",
+      "lastModifiedAt": "2025-06-23T04:09:25.178Z",
+      "__typename": "CustomObject"
+    },
+    {
+      "id": "eca94fff-b97e-4e43-9106-5b20024f7478",
+      "container": "sctm-app-methods",
+      "key": "vipps",
+      "value": {
+        "id": "vipps",
+        "technicalName": "Vipps",
+        "name": {
+          "de-DE": "Vipps",
+          "pl-PL": "Vipps",
+          "it-IT": "Vipps",
+          "fr-FR": "Vipps",
+          "de-CH": "Vipps",
+          "nl-NL": "Vipps",
+          "de-BE": "Vipps",
+          "es-ES": "Vipps",
+          "de-AT": "Vipps",
+          "en-GB": "Vipps",
+          "pt-PT": "Vipps",
+          "sv-SE": "Vipps"
+        },
+        "description": {
+          "de-DE": "",
+          "pl-PL": "",
+          "it-IT": "",
+          "fr-FR": "",
+          "de-CH": "",
+          "nl-NL": "",
+          "de-BE": "",
+          "es-ES": "",
+          "de-AT": "",
+          "en-GB": "",
+          "pt-PT": "",
+          "sv-SE": ""
+        },
+        "imageUrl": "https://www.mollie.com/external/icons/payment-methods/vipps.svg",
+        "status": "Active",
+        "displayOrder": 0
+      },
+      "version": 2,
+      "createdAt": "2025-06-23T04:09:11.120Z",
+      "lastModifiedAt": "2025-06-23T04:09:25.178Z",
+      "__typename": "CustomObject"
+    },
+    {
+      "id": "5ca4d3af-99cc-471d-a6ba-2b59120d7208",
+      "container": "sctm-app-methods",
+      "key": "mobilepay",
+      "value": {
+        "id": "mobilepay",
+        "technicalName": "MobilePay",
+        "name": {
+          "de-DE": "MobilePay",
+          "pl-PL": "MobilePay",
+          "it-IT": "MobilePay",
+          "fr-FR": "MobilePay",
+          "de-CH": "MobilePay",
+          "nl-NL": "MobilePay",
+          "de-BE": "MobilePay",
+          "es-ES": "MobilePay",
+          "de-AT": "MobilePay",
+          "en-GB": "MobilePay",
+          "pt-PT": "MobilePay",
+          "sv-SE": "MobilePay"
+        },
+        "description": {
+          "de-DE": "",
+          "pl-PL": "",
+          "it-IT": "",
+          "fr-FR": "",
+          "de-CH": "",
+          "nl-NL": "",
+          "de-BE": "",
+          "es-ES": "",
+          "de-AT": "",
+          "en-GB": "",
+          "pt-PT": "",
+          "sv-SE": ""
+        },
+        "imageUrl": "https://www.mollie.com/external/icons/payment-methods/mobilepay.svg",
+        "status": "Active",
+        "displayOrder": 0
+      },
+      "version": 2,
+      "createdAt": "2025-06-23T04:09:11.120Z",
+      "lastModifiedAt": "2025-06-23T04:09:25.178Z",
+      "__typename": "CustomObject"
+    }
   ]
 }

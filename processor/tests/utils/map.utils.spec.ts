@@ -1255,6 +1255,87 @@ describe('createMollieCreatePaymentParams', () => {
     });
   });
 
+  it.each([
+    { method: MethodEnum.Bizum, currencyCode: 'EUR', country: 'ES', captureMode: 'automatic' },
+    { method: MethodEnum.Vipps, currencyCode: 'NOK', country: 'NO', captureMode: 'manual' },
+    { method: MethodEnum.Mobilepay, currencyCode: 'DKK', country: 'DK', captureMode: 'manual' },
+    { method: MethodEnum.Wero, currencyCode: 'EUR', country: 'DE', captureMode: 'automatic' },
+  ])(
+    'should pass billingAddress.phone and captureMode through unchanged for method $method',
+    ({ method, currencyCode, country, captureMode }) => {
+      const cart = {
+        id: 'cart-test-id',
+      } as Cart;
+
+      const billingAddress = {
+        givenName: 'Test',
+        familyName: 'Customer',
+        streetAndNumber: 'Teststreet 1',
+        postalCode: '12345',
+        city: 'Testcity',
+        country,
+        phone: '+4712345678',
+      };
+
+      const customFieldObject = {
+        description: 'Test payment',
+        redirectUrl: 'https://example.com/success',
+        billingAddress,
+        captureMode,
+      };
+
+      const CTPayment: Payment = {
+        id: '5c8b0375-305a-4f19-ae8e-07806b101999',
+        version: 1,
+        createdAt: '2024-07-04T14:07:35.625Z',
+        lastModifiedAt: '2024-07-04T14:07:35.625Z',
+        amountPlanned: {
+          type: 'centPrecision',
+          currencyCode,
+          centAmount: 1000,
+          fractionDigits: 2,
+        },
+        paymentStatus: {},
+        transactions: [],
+        interfaceInteractions: [],
+        paymentMethodInfo: {
+          method,
+        },
+        custom: {
+          type: {
+            typeId: 'type',
+            id: 'sctm_payment',
+          },
+          fields: {
+            sctm_create_payment_request: JSON.stringify(customFieldObject),
+          },
+        },
+      };
+      const extensionUrl = 'https://example.com/webhook';
+
+      const mollieCreatePaymentParams: PaymentCreateParams = createMollieCreatePaymentParams(
+        CTPayment,
+        extensionUrl,
+        0,
+        cart,
+      );
+
+      expect(mollieCreatePaymentParams).toEqual({
+        method,
+        amount: {
+          currency: currencyCode,
+          value: '10.00',
+        },
+        redirectUrl: customFieldObject.redirectUrl,
+        webhookUrl: extensionUrl,
+        description: customFieldObject.description,
+        billingAddress,
+        captureMode,
+        lines: [],
+      });
+    },
+  );
+
   it('should able to create a mollie payment params including both surcharge and shipping lines', async () => {
     const cart = {
       id: 'cart-test-id',
