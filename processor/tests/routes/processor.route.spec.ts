@@ -110,11 +110,25 @@ describe('Test src/route/processor.route.ts', () => {
       expect(next).not.toHaveBeenCalled();
     });
 
-    it('should call next() for valid credentials', () => {
+    it('should return 401 for the commercetools client ID and client secret', () => {
       const [authHandler] = getMollieStatusHandlers(webhookRouter);
       const { clientId, clientSecret } = readConfiguration().commerceTools;
       req = {
         headers: { authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}` },
+      };
+
+      authHandler(req as Request, res as Response, next);
+
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(res.json).toHaveBeenCalledWith({ error: 'Invalid credentials' });
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('should call next() for valid credentials', () => {
+      const [authHandler] = getMollieStatusHandlers(webhookRouter);
+      const { clientId, clientSecret } = readConfiguration().commerceTools;
+      req = {
+        headers: { authorization: buildExtensionAuthorizationHeader(clientId, clientSecret) },
       };
 
       authHandler(req as Request, res as Response, next);
