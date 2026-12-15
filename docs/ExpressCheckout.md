@@ -2,9 +2,11 @@
 
 Express Components let the shopper pay with a wallet (PayPal, Google Pay, Apple Pay) directly from the cart. The connector creates a Mollie session, the shop mounts the Express component with the session's `clientAccessToken`. Email, addresses and the selected shipping method come from the wallet and are written to the cart by the connector.
 
+> Express is based on Mollie features in beta: the Sessions API is in beta, customer details (`requiredCustomerDetails`) and shipping options are in private beta. Mollie can still change them.
+
 **Requirements**
 
-- Mollie Sessions API (beta) enabled for the Mollie account.
+- Mollie Sessions API, customer details and shipping options enabled for the Mollie account. Without the private beta, Mollie rejects `requiredCustomerDetails` and the shipping callback, and the session request fails.
 - The payment uses the connector's payment custom type (`sctm-payment-custom-type` or `CTP_PAYMENT_CUSTOM_TYPE_KEY`). The deploy adds the fields `sctm_express_session_request` and `sctm_express_session_response`; existing installations get them with the redeploy (self-hosted: `npm run connector:post-deploy`).
 - Cart with shipping mode `Single`, otherwise the session request is rejected (400).
 - Prices including tax (`includedInPrice: true`) in all tax categories of the cart, including shipping methods. The session amount is fixed before the wallet returns the address, so the cart total must not change with the address.
@@ -76,6 +78,8 @@ With `shipping: "dynamic"` Mollie calls `POST <connector URL>/express/shipping-o
 - Not offered: methods whose tier uses a price function and, with tax mode `Platform`, methods without a gross tax rate for the country.
 - Without any method the callback answers 422 (`unsupported-address`).
 - The option reference is `key:<key>`, or `id:<id>` without key.
+
+Fixed shipping options (Mollie `shipping.options`, set when the session is created) are not supported. The wallet returns the address only after the session exists, so fixed options could only be computed for a default country or for all zones. With `dynamic` the options match the shopper's country; shops with one flat shipping price can use `none` and add it as `shipping_fee` line.
 
 **After payment**
 
