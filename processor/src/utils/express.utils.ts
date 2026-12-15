@@ -78,10 +78,6 @@ export const parseExpressSessionRequest = (ctPayment: Payment): ExpressSessionRe
     fail('lines must be a non-empty array', ctPayment.id);
   }
 
-  if (request.cartMode !== undefined && request.cartMode !== 'shared' && request.cartMode !== 'dedicated') {
-    fail('cartMode must be "shared" or "dedicated"', ctPayment.id);
-  }
-
   if (request.shipping !== undefined && request.shipping !== 'none' && request.shipping !== 'dynamic') {
     fail('shipping must be "none" or "dynamic"', ctPayment.id);
   }
@@ -260,11 +256,12 @@ export const isValidShippingCallbackRequest = (body: unknown): body is ShippingC
   );
 };
 
-export const getCartValueCentAmount = (cart: Cart): number => {
-  const shipping = cart.shippingInfo?.discountedPrice?.value ?? cart.shippingInfo?.price;
-
-  return cart.totalPrice.centAmount - (shipping?.centAmount ?? 0);
-};
+/**
+ * Base for `freeAbove` as commercetools uses it: the sum of the (Custom) Line Item prices,
+ * so discounts on the total price do not count.
+ */
+export const getCartValueCentAmount = (cart: Cart): number =>
+  [...cart.lineItems, ...cart.customLineItems].reduce((sum, item) => sum + item.totalPrice.centAmount, 0);
 
 const getLocalizedName = (shippingMethod: ShippingMethod, locale?: string): string => {
   const names = shippingMethod.localizedName;

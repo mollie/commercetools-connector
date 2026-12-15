@@ -9,12 +9,11 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 Added
 
 - Express checkout with Mollie sessions: session creation via `sctm_express_session_request`, webhook matching through session metadata, write back of customer data and shipping method to the cart
-- Dynamic shipping options endpoint `POST /express/shipping-options`, based on the shipping methods matching the cart and the wallet address
-- `cartMode: "dedicated"` for Express carts used only for the wallet checkout: the shipping callback writes the wallet address to the cart, so shipping method predicates on the address apply
+- Dynamic shipping options endpoint `POST /express/shipping-options`, based on the shipping methods matching the cart and the wallet country
 - Express sessions require a cart with shipping mode `Single`; carts with shipping mode `Multiple` are rejected with 400
 - Express does not support addresses on state level: the wallet region is written to `region`, never to `state`, so zones and tax rates with a state do not apply
-- Express requires prices including tax and a tax rate for every shipping country in all tax categories of the cart
-- The shipping callback offers only shipping methods whose tax rate includes tax, and with `cartMode: "dedicated"` rejects addresses for which a tax category of the cart has no rate
+- Express requires prices including tax, a tax rate for every shipping country in all tax categories of the cart and no cart discounts on shipping costs
+- The shipping callback offers only shipping methods whose tax rate includes tax
 
 Changed
 

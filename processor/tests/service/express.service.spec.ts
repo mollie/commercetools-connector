@@ -10,10 +10,7 @@ import { createMollieSession, getPaymentLineReferences } from '../../src/mollie/
 import { getPaymentExtension } from '../../src/commercetools/extensions.commercetools';
 import { getCartFromPayment, updateCart } from '../../src/commercetools/cart.commercetools';
 import { getPaymentById, updatePayment } from '../../src/commercetools/payment.commercetools';
-import {
-  getShippingMethodsMatchingCart,
-  getShippingMethodsMatchingCartLocation,
-} from '../../src/commercetools/shippingMethod.commercetools';
+import { getShippingMethodsMatchingCartLocation } from '../../src/commercetools/shippingMethod.commercetools';
 import { hashCallbackToken } from '../../src/utils/express.utils';
 
 jest.mock('node:crypto', () => ({
@@ -150,7 +147,6 @@ describe('Test express.service.ts', () => {
             sessionRef: 'uuid-1',
             amount: { currency: 'EUR', value: '10.00' },
             shipping: 'none',
-            cartMode: 'shared',
             createdAt: '2026-12-02T10:00:00+00:00',
           }),
         },
@@ -169,7 +165,6 @@ describe('Test express.service.ts', () => {
         redirectUrl: 'https://shop.test/return',
         lines: [line],
         shipping: 'dynamic',
-        cartMode: 'dedicated',
       };
 
       const result = await handleCreateExpressSession(
@@ -185,7 +180,6 @@ describe('Test express.service.ts', () => {
       const token = callbackUrl.searchParams.get('ref') as string;
       const stored = JSON.parse((result.actions?.[0] as any).value as string);
       expect(stored.shipping).toBe('dynamic');
-      expect(stored.cartMode).toBe('dedicated');
       expect(stored.callbackTokenHash).toBe(hashCallbackToken(token));
       expect(JSON.stringify(result.actions)).not.toContain(token);
     });
@@ -619,75 +613,7 @@ describe('Test express.service.ts', () => {
     const optionValues = (result: Awaited<ReturnType<typeof handleExpressShippingCallback>>) =>
       result.statusCode === 200 ? result.body.options.map((option) => option.amount.value) : result;
 
-    describe('with a dedicated cart', () => {
-      const dedicatedBody = {
-        ...body,
-        shippingAddress: { country: 'US', region: ' CO ', city: ' Denver ', postalCode: '80202' },
-      };
-
-      it('should write the wallet address to the cart and match with matching-cart', async () => {
-        setup(storedSession({ cartMode: 'dedicated' }));
-        (updateCart as jest.Mock).mockReturnValue(
-          Promise.resolve({ ...cart, id: 'cart-id', version: 5, taxMode: 'Disabled' }),
-        );
-        (getShippingMethodsMatchingCart as jest.Mock).mockReturnValue(Promise.resolve([shippingMethod]));
-
-        const result = await handleExpressShippingCallback(dedicatedBody, paymentId, callbackToken);
-
-        expect(updateCart).toHaveBeenCalledWith(expect.objectContaining({ id: 'cart-id' }), [
-          {
-            action: 'setShippingAddress',
-            address: { country: 'US', region: 'CO', city: 'Denver', postalCode: '80202' },
-          },
-        ]);
-        expect(getShippingMethodsMatchingCart).toHaveBeenCalledWith('cart-id');
-        expect(getShippingMethodsMatchingCartLocation).not.toHaveBeenCalled();
-        expect(optionValues(result)).toEqual(['4.95']);
-      });
-
-      it('should fall back to the shared lookup when the cart cannot be updated', async () => {
-        setup(storedSession({ cartMode: 'dedicated' }), { taxMode: 'Disabled' });
-        (updateCart as jest.Mock).mockReturnValue(Promise.reject(new Error('InvalidOperation')));
-        (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(Promise.resolve([shippingMethod]));
-
-        const result = await handleExpressShippingCallback(dedicatedBody, paymentId, callbackToken);
-
-        expect(getShippingMethodsMatchingCart).not.toHaveBeenCalled();
-        expect(getShippingMethodsMatchingCartLocation).toHaveBeenCalledWith('cart-id', 'US');
-        expect(result.statusCode).toBe(200);
-      });
-
-      it('should answer 422 without fallback when commercetools rejects the address', async () => {
-        setup(storedSession({ cartMode: 'dedicated' }));
-        (updateCart as jest.Mock).mockReturnValue(
-          Promise.reject({ statusCode: 400, body: { errors: [{ code: 'MissingTaxRateForCountry' }] } }),
-        );
-
-        const result = await handleExpressShippingCallback(dedicatedBody, paymentId, callbackToken);
-
-        expect(getShippingMethodsMatchingCart).not.toHaveBeenCalled();
-        expect(getShippingMethodsMatchingCartLocation).not.toHaveBeenCalled();
-        expect(result).toEqual({
-          statusCode: 422,
-          body: {
-            type: 'https://docs.mollie.com/reference/errors/unsupported-address',
-            status: 422,
-            detail: 'Cart has no tax rate for US',
-          },
-        });
-      });
-
-      it('should not write to a cart that is no longer active', async () => {
-        setup(storedSession({ cartMode: 'dedicated' }), { cartState: 'Ordered' });
-        (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(Promise.resolve([shippingMethod]));
-
-        await handleExpressShippingCallback(dedicatedBody, paymentId, callbackToken);
-
-        expect(updateCart).not.toHaveBeenCalled();
-      });
-    });
-
-    it('should return the shipping methods matching cart and address as options', async () => {
+    it('should return the shipping methods matching cart and country as options', async () => {
       setup();
       (getShippingMethodsMatchingCartLocation as jest.Mock).mockReturnValue(Promise.resolve([shippingMethod]));
 

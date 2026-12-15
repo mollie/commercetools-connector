@@ -80,7 +80,6 @@ describe('Test express.utils.ts', () => {
       [{ ...validRequest, redirectUrl: 'javascript:alert(1)' }, 'redirectUrl must be a valid URL'],
       [{ ...validRequest, lines: [] }, 'lines must be a non-empty array'],
       [{ ...validRequest, shipping: 'fixed' }, 'shipping must be "none" or "dynamic"'],
-      [{ ...validRequest, cartMode: 'copy' }, 'cartMode must be "shared" or "dedicated"'],
       [{ ...validRequest, requiredCustomerDetails: ['phone'] }, 'requiredCustomerDetails may only contain'],
     ])('should reject invalid requests', (request, message) => {
       expect(() => parseExpressSessionRequest(paymentWithRequest(request))).toThrow(message);
@@ -262,22 +261,27 @@ describe('Test express.utils.ts', () => {
   });
 
   describe('getCartValueCentAmount', () => {
-    it('should take the cart total without shipping costs', () => {
-      expect(
-        getCartValueCentAmount(cart({ totalPrice: { currencyCode: 'EUR', centAmount: 1700 } } as Partial<Cart>)),
-      ).toBe(1700);
-    });
-
-    it('should subtract the (discounted) shipping price already on the cart', () => {
-      const withShipping = (shippingInfo: unknown) =>
-        cart({ totalPrice: { currencyCode: 'EUR', centAmount: 2000 }, shippingInfo } as unknown as Partial<Cart>);
-
-      expect(getCartValueCentAmount(withShipping({ price: { centAmount: 495 } }))).toBe(1505);
+    it('should sum line item and custom line item prices', () => {
       expect(
         getCartValueCentAmount(
-          withShipping({ price: { centAmount: 495 }, discountedPrice: { value: { centAmount: 0 } } }),
+          cart({
+            lineItems: [{ totalPrice: { centAmount: 1700 } }, { totalPrice: { centAmount: 300 } }],
+            customLineItems: [{ totalPrice: { centAmount: 250 } }],
+          } as unknown as Partial<Cart>),
         ),
-      ).toBe(2000);
+      ).toBe(2250);
+    });
+
+    it('should ignore discounts on the total price and shipping costs', () => {
+      expect(
+        getCartValueCentAmount(
+          cart({
+            lineItems: [{ totalPrice: { centAmount: 5200 } }],
+            totalPrice: { currencyCode: 'EUR', centAmount: 5195 },
+            shippingInfo: { price: { centAmount: 495 } },
+          } as unknown as Partial<Cart>),
+        ),
+      ).toBe(5200);
     });
   });
 

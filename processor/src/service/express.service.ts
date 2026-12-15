@@ -1,6 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  BaseAddress,
   Cart,
   CartUpdateAction,
   Extension,
@@ -13,7 +12,6 @@ import { PaymentResponse as MPayment, PaymentResponseStatus } from 'mollie-api-t
 import { ControllerResponseType } from '../types/controller.types';
 import { CTTransactionState, CTTransactionType, molliePaymentToCTStatusMap } from '../types/commercetools.types';
 import {
-  ExpressCartMode,
   ExpressSessionResponse,
   MollieAddress,
   ShippingCallbackOption,
@@ -50,10 +48,7 @@ import { createMollieSession, getPaymentLineReferences } from '../mollie/payment
 import { getPaymentExtension } from '../commercetools/extensions.commercetools';
 import { getCartFromPayment, updateCart } from '../commercetools/cart.commercetools';
 import { getPaymentById as getCTPaymentById, updatePayment } from '../commercetools/payment.commercetools';
-import {
-  getShippingMethodsMatchingCart,
-  getShippingMethodsMatchingCartLocation,
-} from '../commercetools/shippingMethod.commercetools';
+import { getShippingMethodsMatchingCartLocation } from '../commercetools/shippingMethod.commercetools';
 import { addInterfaceInteraction, setCustomFields } from '../commercetools/action.commercetools';
 import CustomError from '../errors/custom.error';
 
@@ -86,7 +81,6 @@ export const handleCreateExpressSession = async (ctPayment: Payment): Promise<Co
   }
 
   const shipping = request.shipping ?? 'none';
-  const cartMode = request.cartMode ?? 'shared';
 
   const extensionUrl = await getExtensionUrl();
   const cart = await getCartFromPayment(ctPayment.id);
@@ -117,7 +111,6 @@ export const handleCreateExpressSession = async (ctPayment: Payment): Promise<Co
     sessionRef,
     amount: session.amount ?? params.amount,
     shipping,
-    cartMode,
     createdAt,
     ...(callbackToken ? { callbackTokenHash: hashCallbackToken(callbackToken) } : {}),
   };
@@ -412,55 +405,6 @@ const unsupported = (detail: string): ShippingCallbackResponse => ({
   body: { type: 'https://docs.mollie.com/reference/errors/unsupported-address', status: 422, detail },
 });
 
-const isAddressRejected = (error: any): boolean =>
-  (error?.body?.errors ?? []).some((entry: { code?: string }) => entry?.code === 'MissingTaxRateForCountry');
-
-const createPartialShippingAddress = (shippingAddress: ShippingCallbackRequest['shippingAddress']): BaseAddress => {
-  const address: BaseAddress = {
-    country: shippingAddress.country,
-    region: shippingAddress.region?.trim(),
-    city: shippingAddress.city?.trim(),
-    postalCode: shippingAddress.postalCode?.trim(),
-  };
-
-  return Object.fromEntries(Object.entries(address).filter(([, value]) => !!value)) as BaseAddress;
-};
-
-/**
- * `dedicated` writes the wallet address to the cart, so address predicates apply; `shared` leaves the cart unchanged.
- * An address commercetools rejects is rejected in the wallet too, because the webhook could not write it back either.
- */
-const findShippingMethods = async (
-  cart: Cart,
-  cartMode: ExpressCartMode | undefined,
-  address: BaseAddress,
-): Promise<{ cart: Cart; shippingMethods: ShippingMethod[]; addressRejected?: boolean }> => {
-  if (cartMode === 'dedicated' && cart.cartState === 'Active') {
-    try {
-      const updatedCart = await updateCartWithRetry(cart, [{ action: 'setShippingAddress', address }]);
-
-      return { cart: updatedCart, shippingMethods: await getShippingMethodsMatchingCart(updatedCart.id) };
-    } catch (error: any) {
-      if (isAddressRejected(error)) {
-        logger.warn(
-          `${EXPRESS_LOG_PREFIX} - Dedicated cart ${cart.id} has no tax rate for ${address.country}, address rejected`,
-        );
-        return { cart, shippingMethods: [], addressRejected: true };
-      }
-
-      logger.warn(
-        `${EXPRESS_LOG_PREFIX} - Dedicated cart ${cart.id} could not be updated, shipping methods matched without the address`,
-        { error: error?.message },
-      );
-    }
-  }
-
-  return {
-    cart,
-    shippingMethods: await getShippingMethodsMatchingCartLocation(cart.id, address.country),
-  };
-};
-
 /**
  * Prices a method like the cart will after `setShippingMethod`: matching tier and `freeAbove`.
  * Express supports prices including tax only: the cart total keeps a net shipping price net, the wallet would charge it gross.
@@ -468,7 +412,7 @@ const findShippingMethods = async (
 const getShippingOption = (
   cart: Cart,
   shippingMethod: ShippingMethod,
-  address: BaseAddress,
+  country: string,
 ): ShippingCallbackOption | undefined => {
   const rate = getMatchingShippingRate(shippingMethod);
   const centAmount = rate ? getShippingRateCentAmount(rate, getCartValueCentAmount(cart)) : undefined;
@@ -486,18 +430,18 @@ const getShippingOption = (
         `${EXPRESS_LOG_PREFIX} - Tax category of shipping method ${shippingMethod.id} not expanded, shipping price taken as configured`,
       );
     } else {
-      const taxRate = findShippingTaxRate(taxCategory, address.country);
+      const taxRate = findShippingTaxRate(taxCategory, country);
 
       if (!taxRate) {
         logger.warn(
-          `${EXPRESS_LOG_PREFIX} - Shipping method ${shippingMethod.id} has no tax rate for ${address.country}, not offered`,
+          `${EXPRESS_LOG_PREFIX} - Shipping method ${shippingMethod.id} has no tax rate for ${country}, not offered`,
         );
         return undefined;
       }
 
       if (!taxRate.includedInPrice) {
         logger.warn(
-          `${EXPRESS_LOG_PREFIX} - Shipping method ${shippingMethod.id} has a net tax rate for ${address.country}, not offered`,
+          `${EXPRESS_LOG_PREFIX} - Shipping method ${shippingMethod.id} has a net tax rate for ${country}, not offered`,
         );
         return undefined;
       }
@@ -509,6 +453,8 @@ const getShippingOption = (
 
 /**
  * Mollie does not sign the callback, so the per-session token in the callback URL authenticates it.
+ * The callback never changes the cart: shipping methods are matched by cart and wallet country, so
+ * predicates on `shippingAddress` see the address stored on the cart.
  */
 export const handleExpressShippingCallback = async (
   body: unknown,
@@ -535,23 +481,16 @@ export const handleExpressShippingCallback = async (
     throw new CustomError(404, `${EXPRESS_LOG_PREFIX} - Unknown session`);
   }
 
-  const address = createPartialShippingAddress(shippingAddress);
-  const { cart, shippingMethods, addressRejected } = await findShippingMethods(
-    await getCartFromPayment(ctPayment.id),
-    session.cartMode,
-    address,
-  );
-
-  if (addressRejected) {
-    return unsupported(`Cart has no tax rate for ${shippingAddress.country}`);
-  }
+  const { country } = shippingAddress;
+  const cart = await getCartFromPayment(ctPayment.id);
+  const shippingMethods = await getShippingMethodsMatchingCartLocation(cart.id, country);
 
   const options = shippingMethods
-    .map((shippingMethod) => getShippingOption(cart, shippingMethod, address))
+    .map((shippingMethod) => getShippingOption(cart, shippingMethod, country))
     .filter((option) => option !== undefined);
 
   if (!options.length) {
-    return unsupported(`No shipping method available for ${shippingAddress.country}`);
+    return unsupported(`No shipping method available for ${country}`);
   }
 
   return { statusCode: 200, body: { options } };

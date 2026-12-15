@@ -21,13 +21,3 @@ export const getShippingMethodsMatchingCartLocation = async (
 
   return response.body.results;
 };
-
-export const getShippingMethodsMatchingCart = async (cartId: string): Promise<ShippingMethod[]> => {
-  const response = await createApiRoot()
-    .shippingMethods()
-    .matchingCart()
-    .get({ queryArgs: { cartId, expand: EXPAND } })
-    .execute();
-
-  return response.body.results;
-};
