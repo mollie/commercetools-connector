@@ -1,16 +1,20 @@
 import { describe, it, jest, expect } from '@jest/globals';
 import { createClient } from '../../src/client/build.client';
-import { ClientBuilder } from '@commercetools/sdk-client-v2';
-import { readConfiguration } from '../../src/utils/config.utils';
+import { ClientBuilder } from '@commercetools/ts-client';
+import { authMiddlewareOptions } from '../../src/middleware/auth.middleware';
+import { httpMiddlewareOptions } from '../../src/middleware/http.middleware';
+import { LIBRARY_NAME, LIBRARY_VERSION } from '../../src/utils/constant.utils';
 
-jest.mock('@commercetools/sdk-client-v2', () => ({
-  ClientBuilder: jest.fn().mockImplementation(() => ({
-    withProjectKey: jest.fn().mockReturnThis(),
-    withClientCredentialsFlow: jest.fn().mockReturnThis(),
-    withHttpMiddleware: jest.fn().mockReturnThis(),
-    withUserAgentMiddleware: jest.fn().mockReturnThis(),
-    build: jest.fn(),
-  })),
+const builder = {
+  withProjectKey: jest.fn().mockReturnThis(),
+  withClientCredentialsFlow: jest.fn().mockReturnThis(),
+  withHttpMiddleware: jest.fn().mockReturnThis(),
+  withUserAgentMiddleware: jest.fn().mockReturnThis(),
+  build: jest.fn(),
+};
+
+jest.mock('@commercetools/ts-client', () => ({
+  ClientBuilder: jest.fn().mockImplementation(() => builder),
 }));
 
 jest.mock('../../src/utils/config.utils', () => ({
@@ -27,16 +31,32 @@ jest.mock('../../src/utils/config.utils', () => ({
 }));
 
 describe('createClient', () => {
-  it('should create a client with the correct configuration', () => {
-    (readConfiguration as jest.Mock).mockReturnValueOnce({
-      commerceTools: {
-        projectKey: 'test-project-key',
-        region: 'europe-west1.gcp',
-        clientId: 'test-client-id',
-        clientSecret: 'test-client-secret',
-      },
-    });
+  it('should create the client with the ts-client ClientBuilder', () => {
     createClient();
-    expect(ClientBuilder).toHaveBeenCalled();
+
+    expect(ClientBuilder).toHaveBeenCalledTimes(1);
+    expect(builder.build).toHaveBeenCalledTimes(1);
+  });
+
+  it('should set the project key from the configuration', () => {
+    createClient();
+
+    expect(builder.withProjectKey).toHaveBeenCalledWith('test-project-key');
+  });
+
+  it('should use the client credentials flow and the http middleware options', () => {
+    createClient();
+
+    expect(builder.withClientCredentialsFlow).toHaveBeenCalledWith(authMiddlewareOptions);
+    expect(builder.withHttpMiddleware).toHaveBeenCalledWith(httpMiddlewareOptions);
+  });
+
+  it('should send the connector library name and version as user agent', () => {
+    createClient();
+
+    expect(builder.withUserAgentMiddleware).toHaveBeenCalledWith({
+      libraryName: LIBRARY_NAME,
+      libraryVersion: LIBRARY_VERSION,
+    });
   });
 });

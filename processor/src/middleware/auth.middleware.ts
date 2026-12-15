@@ -7,7 +7,7 @@
  *
  * @returns {AuthMiddlewareOptions} - The Auth Middleware Options
  */
-import { type AuthMiddlewareOptions } from '@commercetools/sdk-client-v2';
+import { type AuthMiddlewareOptions } from '@commercetools/ts-client';
 import { readConfiguration } from '../utils/config.utils';
 
 export const authMiddlewareOptions: AuthMiddlewareOptions = {

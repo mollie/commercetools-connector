@@ -18,7 +18,6 @@ describe('Test src/utils/config.utils.ts', () => {
         region: process.env.CTP_REGION,
         authUrl: process.env.CTP_AUTH_URL,
         authMode: process.env.AUTHENTICATION_MODE,
-        sessionAudience: process.env.CTP_SESSION_AUDIENCE,
         sessionIssuer: process.env.CTP_SESSION_ISSUER,
         transactionCustomTypeKey: process.env.CTP_TRANSACTION_CUSTOM_TYPE_KEY,
         paymentCustomTypeKey: process.env.CTP_PAYMENT_CUSTOM_TYPE_KEY,
@@ -91,7 +90,6 @@ describe('Test src/utils/config.utils.ts', () => {
     process.env.CTP_REGION = 'europe-west1.gcp';
     process.env.CTP_AUTH_URL = 'custom_type_key';
     process.env.AUTHENTICATION_MODE = '0';
-    process.env.CTP_SESSION_AUDIENCE = 'custom_type_key';
     process.env.CTP_SESSION_ISSUER = 'custom_type_key';
     process.env.CTP_TRANSACTION_CUSTOM_TYPE_KEY = 'custom_type_key';
     process.env.MOLLIE_API_LIVE_KEY = 'custom_type_key';
@@ -112,7 +110,6 @@ describe('Test src/utils/config.utils.ts', () => {
     process.env.CTP_REGION = 'europe-west1.gcp';
     process.env.CTP_AUTH_URL = 'custom_type_key';
     process.env.AUTHENTICATION_MODE = '0';
-    process.env.CTP_SESSION_AUDIENCE = 'custom_type_key';
     process.env.CTP_SESSION_ISSUER = 'custom_type_key';
     process.env.CTP_TRANSACTION_CUSTOM_TYPE_KEY = 'custom_type_key';
     process.env.CTP_PAYMENT_CUSTOM_TYPE_KEY = 'custom_payment_type_key';

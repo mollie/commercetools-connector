@@ -105,7 +105,7 @@ describe('Test method-details.tsx', () => {
       </MemoryRouter>
     );
 
-    screen.getAllByText('Card').forEach((element: unknown) => {
+    (await screen.findAllByText('Card')).forEach((element: unknown) => {
       expect(element).toBeInTheDocument();
     });
   });
@@ -176,8 +176,10 @@ describe('Test klarna detail', () => {
       </MemoryRouter>
     );
 
-    screen.getAllByText('Pay with Klarna').forEach((element: unknown) => {
-      expect(element).toBeInTheDocument();
-    });
+    (await screen.findAllByText('Pay with Klarna')).forEach(
+      (element: unknown) => {
+        expect(element).toBeInTheDocument();
+      }
+    );
   });
 });
