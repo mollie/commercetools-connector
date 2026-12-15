@@ -19,11 +19,12 @@ Changed
 - Direct Mollie API requests from the processor time out after 8 seconds.
 - `GET /processor/mollie/status` requires the same authorization header as the payment API extension. See [Authorization](./docs/Authorization.md#verify-connection).
 - `GET /processor/mollie/status` returns HTTP 502 with a fixed error body when the Mollie API request fails.
+- The payment API extension authenticates with a dedicated secret derived from the commercetools client secret. See [Authorization](./docs/Authorization.md#securing-connector-endpoints).
 
 Deprecated
 
 - `CTP_SESSION_AUDIENCE` is no longer used or required. The session audience is derived from the payment API extension URL.
-- `AUTHENTICATION_MODE` is deprecated and ignored. The payment API extension always requires Basic auth with the commercetools client ID and secret. Wrong credentials return HTTP 401.
+- `AUTHENTICATION_MODE` is deprecated and ignored. The payment API extension always requires the authorization header that `npm run connector:post-deploy` configures. Wrong credentials return HTTP 401.
 
 Removed
 
