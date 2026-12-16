@@ -33,36 +33,34 @@ We started 20 years ago when we launched a more direct, affordable way for compa
 
 The connector accepts the following Mollie method IDs in `paymentMethodInfo.method`. A method is offered only once it is activated on your Mollie profile. Currencies and countries per method are listed in the [Mollie payment methods documentation](https://docs.mollie.com/docs/payment-methods).
 
-| Method | ID | Notes |
-| --- | --- | --- |
-| Alma | `alma` | |
-| Apple Pay | `applepay` | |
-| Bancomat Pay | `bancomatpay` | |
-| Bancontact | `bancontact` | |
-| Bank transfer | `banktransfer` | |
-| Bizum | `bizum` | Beta at Mollie. EUR. Requires `billingAddress.phone` |
-| BLIK | `blik` | |
-| Credit card | `creditcard` | |
-| EPS | `eps` | |
-| Gift card | `giftcard` | |
-| iDEAL | `ideal` | |
-| in3 | `in3` | |
-| KBC/CBC | `kbc` | |
-| Klarna | `klarna` | |
-| MB Way | `mbway` | |
-| Multibanco | `multibanco` | |
-| Pay by Bank | `paybybank` | |
-| Payconiq | `payconiq` | |
-| PayPal | `paypal` | |
-| Przelewy24 | `przelewy24` | |
-| Riverty | `riverty` | |
-| Satispay | `satispay` | |
-| Swish | `swish` | SEK |
-| Trustly | `trustly` | |
-| TWINT | `twint` | |
-| Wero | `wero` | Beta at Mollie. EUR |
-
-Phone numbers are passed in `billingAddress.phone` of `sctm_create_payment_request`, in E.164 format, for example `+34600000000`.
+| Method | ID |
+| --- | --- |
+| Alma | `alma` |
+| Apple Pay | `applepay` |
+| Bancomat Pay | `bancomatpay` |
+| Bancontact | `bancontact` |
+| Bank transfer | `banktransfer` |
+| Bizum | `bizum` |
+| BLIK | `blik` |
+| Credit card | `creditcard` |
+| EPS | `eps` |
+| Gift card | `giftcard` |
+| iDEAL | `ideal` |
+| in3 | `in3` |
+| KBC/CBC | `kbc` |
+| Klarna | `klarna` |
+| MB Way | `mbway` |
+| Multibanco | `multibanco` |
+| Pay by Bank | `paybybank` |
+| Payconiq | `payconiq` |
+| PayPal | `paypal` |
+| Przelewy24 | `przelewy24` |
+| Riverty | `riverty` |
+| Satispay | `satispay` |
+| Swish | `swish` |
+| Trustly | `trustly` |
+| TWINT | `twint` |
+| Wero | `wero` |
 
 ## Prerequisite
 
