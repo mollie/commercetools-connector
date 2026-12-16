@@ -1,10 +1,9 @@
 import { DeterminePaymentActionType } from '../types/controller.types';
 import { logger } from './logger.utils';
-import { Payment } from '@commercetools/platform-sdk';
+import { Payment, Transaction } from '@commercetools/platform-sdk';
 import { CustomFields, ConnectorActions, ErrorMessages } from './constant.utils';
 import { CTTransactionState, CTTransactionType, TransactionGroups } from '../types/commercetools.types';
 import CustomError from '../errors/custom.error';
-import { Transaction } from '@commercetools/platform-sdk/dist/declarations/src/generated/models/payment';
 
 const isMarkedForCapture = (transaction: Transaction): boolean => {
   return !!transaction.custom?.fields?.[CustomFields.transactions.fields.shouldCapturePayment.name];

@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { cancelPaymentRefund, createPaymentRefund, getPaymentRefund } from '../../src/mollie/refund.mollie';
-import { MollieApiError } from '@mollie/api-client';
+import {
+  MollieApiError,
+  PaymentRefundCancelParams,
+  PaymentRefundCreateParams,
+  PaymentRefundGetParams,
+} from '@mollie/api-client';
 import CustomError from '../../src/errors/custom.error';
 import { logger } from '../../src/utils/logger.utils';
-import {
-  CancelParameters,
-  CreateParameters,
-  GetParameters,
-} from '@mollie/api-client/dist/types/binders/payments/refunds/parameters';
 
 const mockPaymentRefundGet = jest.fn();
 const mockPaymentRefundCreate = jest.fn();
@@ -29,7 +29,7 @@ describe('createPaymentRefund', () => {
   });
 
   it('should call create refund with the correct parameters', async () => {
-    const paymentCreateRefund: CreateParameters = {
+    const paymentCreateRefund: PaymentRefundCreateParams = {
       paymentId: 'tr_12345',
       amount: {
         currency: 'EUR',
@@ -51,7 +51,7 @@ describe('createPaymentRefund', () => {
       throw mollieApiError;
     });
 
-    const paymentCreateRefund: CreateParameters = {
+    const paymentCreateRefund: PaymentRefundCreateParams = {
       paymentId: 'tr_12345',
       amount: {
         currency: 'EUR',
@@ -66,7 +66,7 @@ describe('createPaymentRefund', () => {
       expect(logger.error).toBeCalledTimes(1);
       expect(logger.error).toBeCalledWith(`SCTM - createPaymentRefund - Calling Mollie API - error: ${errorMessage}`, {
         molliePaymentId: paymentCreateRefund.paymentId,
-        error: mollieApiError,
+        error: { message: errorMessage },
       });
     }
   });
@@ -76,7 +76,7 @@ describe('createPaymentRefund', () => {
       throw new Error('Unknown error');
     });
 
-    const paymentCreateRefund: CreateParameters = {
+    const paymentCreateRefund: PaymentRefundCreateParams = {
       paymentId: 'tr_12345',
       amount: {
         currency: 'EUR',
@@ -93,7 +93,7 @@ describe('createPaymentRefund', () => {
         `SCTM - createPaymentRefund - Calling Mollie API - Failed to create refund with unknown errors`,
         {
           molliePaymentId: paymentCreateRefund.paymentId,
-          error: new Error('Unknown error'),
+          error: { message: 'Unknown error' },
         },
       );
     }
@@ -102,7 +102,7 @@ describe('createPaymentRefund', () => {
 
 describe('getPaymentRefund', () => {
   it('should call get payment refund with the correct parameters', async () => {
-    const paymentGetRefundParams: GetParameters = {
+    const paymentGetRefundParams: PaymentRefundGetParams = {
       paymentId: 'tr_12345',
     };
 
@@ -120,7 +120,7 @@ describe('getPaymentRefund', () => {
       throw mollieApiError;
     });
 
-    const paymentGetRefundParams: GetParameters = {
+    const paymentGetRefundParams: PaymentRefundGetParams = {
       paymentId: 'tr_12345',
     };
 
@@ -130,7 +130,7 @@ describe('getPaymentRefund', () => {
       expect(error).toBeInstanceOf(CustomError);
       expect(logger.error).toBeCalledTimes(1);
       expect(logger.error).toBeCalledWith(`SCTM - getPaymentRefund - Calling Mollie API - error: ${errorMessage}`, {
-        error: mollieApiError,
+        error: { message: errorMessage },
         molliePaymentId: 'tr_12345',
         mollieRefundId: 'refund_id_1',
       });
@@ -144,7 +144,7 @@ describe('getPaymentRefund', () => {
       throw unexpectedError;
     });
 
-    const paymentGetRefundParams: GetParameters = {
+    const paymentGetRefundParams: PaymentRefundGetParams = {
       paymentId: 'tr_12345',
     };
 
@@ -158,7 +158,7 @@ describe('getPaymentRefund', () => {
         {
           molliePaymentId: 'tr_12345',
           mollieRefundId: 'refund_id_1',
-          error: unexpectedError,
+          error: { message: unexpectedError.message, statusCode: unexpectedError.statusCode },
         },
       );
     }
@@ -171,7 +171,7 @@ describe('cancelPaymentRefund', () => {
   });
 
   it('should call cancel refund with the correct parameters', async () => {
-    const paymentCancelRefund: CancelParameters = {
+    const paymentCancelRefund: PaymentRefundCancelParams = {
       paymentId: 'tr_12345',
     };
 
@@ -189,7 +189,7 @@ describe('cancelPaymentRefund', () => {
       throw mollieApiError;
     });
 
-    const paymentCancelRefund: CancelParameters = {
+    const paymentCancelRefund: PaymentRefundCancelParams = {
       paymentId: 'tr_12345',
     };
 
@@ -201,7 +201,7 @@ describe('cancelPaymentRefund', () => {
       expect(logger.error).toBeCalledWith(`SCTM - cancelPaymentRefund - Calling Mollie API - error: ${errorMessage}`, {
         molliePaymentId: paymentCancelRefund.paymentId,
         mollieRefundId: 'refund_id_1',
-        error: mollieApiError,
+        error: { message: errorMessage },
       });
     }
   });
@@ -213,7 +213,7 @@ describe('cancelPaymentRefund', () => {
       throw unexpectedError;
     });
 
-    const paymentCancelRefund: CancelParameters = {
+    const paymentCancelRefund: PaymentRefundCancelParams = {
       paymentId: 'tr_12345',
     };
 
@@ -227,7 +227,7 @@ describe('cancelPaymentRefund', () => {
         {
           molliePaymentId: paymentCancelRefund.paymentId,
           mollieRefundId: 'refund_id_1',
-          error: new Error('Unknown error'),
+          error: { message: unexpectedError.message, statusCode: unexpectedError.statusCode },
         },
       );
     }

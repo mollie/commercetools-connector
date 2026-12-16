@@ -4,7 +4,7 @@ import { PaymentStatus, RefundStatus } from '@mollie/api-client';
 import { DEFAULT_DUE_DATE, DUE_DATE_PATTERN } from './constant.utils';
 import { logger } from './logger.utils';
 import CustomError from '../errors/custom.error';
-import { Amount } from '@mollie/api-client/dist/types/data/global';
+import { Amount } from '../types/mollie.types';
 
 export const convertCTToMollieAmountValue = (ctValue: number, fractionDigits = 2): string => {
   const divider = Math.pow(10, fractionDigits);

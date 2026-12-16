@@ -59,20 +59,30 @@ Replace `<container_id>` with the actual ID of the running container.
 
 ## Setup Scripts
 
-By using the API setup endpoint below, the connector URL will be the original URL of Express to install necessary configurations and extensions on commercetools.
+The connector needs a payment API extension and custom types in your commercetools project. On commercetools Connect, the deploy hooks create and remove them. A self-hosted connector runs the same scripts itself, from the Docker image built above.
+
+Both scripts read the environment variables listed in [.env.example](https://github.com/mollie/commercetools-connector/blob/main/processor/.env.example), the same as the running container. The examples below pass them with `--env-file`.
 
 ### Install Connector Configurations
 
-**Endpoint:** `POST {connectorUrl}/processor/install`  
-**Response:**
+Creates or replaces the payment API extension `sctm-payment-create-update-extension` and creates or updates the custom types for payment, transaction and interface interaction.
 
-- On success: Returns a success message with a status code of 200.
-- On failure: Returns an error message with a status code of 400 or other relevant error codes.
+```bash
+docker run --rm --env-file .env -e CONNECT_SERVICE_URL="https://your-connector-host/processor" your-image-name npm run connector:post-deploy
+```
+
+`CONNECT_SERVICE_URL` is the public URL that commercetools calls for the API extension. It must point to your running container and end with `/processor`.
+
+Run the script after the first deployment and again after every connector upgrade, so new custom fields are added to the existing types.
+
+The script also sets the authorization header that the extension sends to `/processor`. The header carries a secret derived from `CTP_CLIENT_SECRET` (see [Authorization](./Authorization.md#securing-connector-endpoints)). Run the script again after every rotation of the client secret. Until then, the processor rejects extension calls with HTTP 401.
 
 ### Uninstall Connector Configurations
 
-**Endpoint:** `POST {connectorUrl}/processor/uninstall`  
-**Response:**
+Deletes the payment API extension `sctm-payment-create-update-extension`. Custom types and the data stored in them stay in your project.
 
-- On success: Returns a success message with a status code of 200.
-- On failure: Returns an error message with relevant error codes.
+```bash
+docker run --rm --env-file .env your-image-name npm run connector:pre-undeploy
+```
+
+Both scripts exit with code 1 and print the reason (`Post-deploy failed: ...` or `Pre-undeploy failed: ...`) if they fail.

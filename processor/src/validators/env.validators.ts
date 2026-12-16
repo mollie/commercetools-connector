@@ -47,16 +47,6 @@ const envValidators = [
   }),
 
   standardString(
-    ['commerceTools', 'sessionAudience'],
-    {
-      code: 'InvalidSessionAudience',
-      message: 'Not a valid sessionAudience.',
-      referencedBy: 'environmentVariables',
-    },
-    { min: 1, max: undefined },
-  ),
-
-  standardString(
     ['commerceTools', 'sessionIssuer'],
     {
       code: 'InvalidSessionIssuer',
