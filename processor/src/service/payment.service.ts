@@ -358,7 +358,7 @@ export const handlePaymentWebhook = async (paymentId: string): Promise<boolean> 
   }
 
   const action = getPaymentStatusUpdateAction(ctPayment.transactions as Transaction[], molliePayment);
-  action.push(...getDuplicatePaymentFlag(ctPayment, molliePayment));
+  action.push(...(await getDuplicatePaymentFlag(ctPayment, molliePayment)));
 
   // If refunds are present, update their status
   const refunds = await listPaymentRefunds(molliePayment.id);

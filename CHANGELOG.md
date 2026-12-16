@@ -15,12 +15,14 @@ Added
 - Express does not support addresses on state level: the wallet region is written to `region`, never to `state`, so zones and tax rates with a state do not apply
 - Express requires prices including tax, a tax rate for every shipping country in all tax categories of the cart and no cart discounts on shipping costs
 - The shipping callback offers only shipping methods whose tax rate includes tax
+- Express uses its own payment on the cart; the connector builds the session lines and `amountPlanned` from the cart, without the Mollie surcharge line item
 
 Changed
 
 - The metadata key `sessionRef` is reserved for Express sessions and removed from the metadata of regular payments
 - The webhook matches payments by transaction `interactionId` first and uses the Express metadata only for payments without a match
-- Express and the regular checkout share one payment, the first paid Mollie payment wins: a pending redirect payment does not block Express sessions, and a payment paid after another one is flagged `expressDuplicatePayment` (Express: not booked, regular: booked)
+- The webhook flags a payment that is paid after another payment of the same cart as `expressDuplicatePayment`
+- A canceled payment keeps the Mollie surcharge line item when another payment of the cart has an open or paid charge with surcharge
 
 ## v2.1.0
 

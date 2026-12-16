@@ -1,10 +1,12 @@
 import { describe, expect, it } from '@jest/globals';
 import { Cart, Payment, ShippingMethod, ShippingRate, TaxCategory } from '@commercetools/platform-sdk';
 import {
+  createExpressLines,
   createMollieSessionParams,
   createShippingCallbackUrl,
   findShippingTaxRate,
   getCartValueCentAmount,
+  getExpressAmount,
   getExpressAddresses,
   getMatchingShippingRate,
   getShippingRateCentAmount,
@@ -20,16 +22,26 @@ import {
 import { ExpressSessionRequest } from '../../src/types/express.types';
 
 const line = {
-  description: 'Item',
+  type: 'physical',
+  description: 'Artikel',
   quantity: 1,
   unitPrice: { currency: 'EUR', value: '10.00' },
   totalAmount: { currency: 'EUR', value: '10.00' },
+  sku: 'SKU-1',
 };
+
+const lineItem = (overrides: Record<string, unknown> = {}) => ({
+  name: { en: 'Item', de: 'Artikel' },
+  quantity: 1,
+  price: { value: { centAmount: 1000 } },
+  totalPrice: { centAmount: 1000 },
+  variant: { sku: 'SKU-1' },
+  ...overrides,
+});
 
 const validRequest: ExpressSessionRequest = {
   description: 'Order 1',
   redirectUrl: 'https://shop.test/return',
-  lines: [line],
 };
 
 const paymentWithRequest = (request: unknown): Payment =>
@@ -42,7 +54,8 @@ const paymentWithRequest = (request: unknown): Payment =>
 const cart = (overrides: Partial<Cart> = {}): Cart =>
   ({
     id: 'cart-id',
-    lineItems: [{ totalPrice: { centAmount: 1000 } }],
+    locale: 'de',
+    lineItems: [lineItem()],
     customLineItems: [],
     totalPrice: { currencyCode: 'EUR', centAmount: 1000, fractionDigits: 2 },
     ...overrides,
@@ -78,7 +91,6 @@ describe('Test express.utils.ts', () => {
     it.each([
       [{ ...validRequest, description: '' }, 'description is required'],
       [{ ...validRequest, redirectUrl: 'javascript:alert(1)' }, 'redirectUrl must be a valid URL'],
-      [{ ...validRequest, lines: [] }, 'lines must be a non-empty array'],
       [{ ...validRequest, shipping: 'fixed' }, 'shipping must be "none" or "dynamic"'],
       [{ ...validRequest, requiredCustomerDetails: ['phone'] }, 'requiredCustomerDetails may only contain'],
     ])('should reject invalid requests', (request, message) => {
@@ -89,7 +101,7 @@ describe('Test express.utils.ts', () => {
   describe('createMollieSessionParams', () => {
     const options = { webhookUrl: 'https://processor.test/webhook', sessionRef: 'ref-1' };
 
-    it('should build the session from amountPlanned and add metadata the shop cannot override', () => {
+    it('should build the session from the cart and add metadata the shop cannot override', () => {
       const params = createMollieSessionParams(
         paymentWithRequest(validRequest),
         cart(),
@@ -108,39 +120,141 @@ describe('Test express.utils.ts', () => {
       });
     });
 
-    it('should pass the lines unchanged without dynamic shipping', () => {
+    it('should add the shipping of the cart as line without dynamic shipping', () => {
       const params = createMollieSessionParams(
         paymentWithRequest(validRequest),
-        cart({ shippingInfo: { price: { currencyCode: 'EUR', centAmount: 495, fractionDigits: 2 } } } as Partial<Cart>),
+        cart({
+          totalPrice: { currencyCode: 'EUR', centAmount: 1495, fractionDigits: 2 },
+          shippingInfo: { shippingMethodName: 'Standard', price: { centAmount: 495 } },
+        } as unknown as Partial<Cart>),
         validRequest,
         options,
       );
 
-      expect(params.lines).toEqual([line]);
+      expect(params.amount).toEqual({ currency: 'EUR', value: '14.95' });
+      expect(params.lines?.at(-1)).toEqual({
+        type: 'shipping_fee',
+        description: 'Standard',
+        quantity: 1,
+        unitPrice: { currency: 'EUR', value: '4.95' },
+        totalAmount: { currency: 'EUR', value: '4.95' },
+      });
       expect(params.shipping).toBeUndefined();
     });
 
     it('should set the callback URL and no shipping line with dynamic shipping', () => {
       const params = createMollieSessionParams(
         paymentWithRequest(validRequest),
-        cart({ shippingInfo: { price: { currencyCode: 'EUR', centAmount: 495, fractionDigits: 2 } } } as Partial<Cart>),
+        cart({
+          totalPrice: { currencyCode: 'EUR', centAmount: 1495, fractionDigits: 2 },
+          shippingInfo: { shippingMethodName: 'Standard', price: { centAmount: 495 } },
+        } as unknown as Partial<Cart>),
         validRequest,
         { ...options, callbackUrl: 'https://processor.test/express/shipping-options?ref=abc' },
       );
 
+      expect(params.amount).toEqual({ currency: 'EUR', value: '10.00' });
       expect(params.lines).toEqual([line]);
       expect(params.shipping).toEqual({ callbackUrl: 'https://processor.test/express/shipping-options?ref=abc' });
     });
 
-    it('should reject a shipping_fee line with dynamic shipping', () => {
+    it('should reject a cart whose lines do not add up to the total', () => {
       expect(() =>
         createMollieSessionParams(
           paymentWithRequest(validRequest),
-          cart(),
-          { ...validRequest, lines: [line, { ...line, type: 'shipping_fee' }] },
-          { ...options, callbackUrl: 'https://processor.test/express/shipping-options?ref=abc' },
+          cart({
+            totalPrice: { currencyCode: 'EUR', centAmount: 1200, fractionDigits: 2 },
+          } as unknown as Partial<Cart>),
+          validRequest,
+          options,
         ),
-      ).toThrow('lines must not contain a shipping_fee line');
+      ).toThrow('Cart lines do not add up to the cart total');
+    });
+  });
+
+  describe('createExpressLines', () => {
+    it('should map line items with product discounts as discountAmount', () => {
+      const lines = createExpressLines(
+        cart({
+          lineItems: [
+            lineItem({
+              quantity: 3,
+              totalPrice: { centAmount: 2700 },
+              variant: { images: [{ url: 'https://img.test/1.jpg' }] },
+            }),
+          ],
+        } as unknown as Partial<Cart>),
+        false,
+      );
+
+      expect(lines).toEqual([
+        {
+          type: 'physical',
+          description: 'Artikel',
+          quantity: 3,
+          unitPrice: { currency: 'EUR', value: '10.00' },
+          discountAmount: { currency: 'EUR', value: '3.00' },
+          totalAmount: { currency: 'EUR', value: '27.00' },
+          imageUrl: 'https://img.test/1.jpg',
+        },
+      ]);
+    });
+
+    it('should add custom line items without the Mollie surcharge and the discount on the total price', () => {
+      const lines = createExpressLines(
+        cart({
+          customLineItems: [
+            {
+              key: 'mollie-surcharge-line-item',
+              name: { en: 'Surcharge' },
+              quantity: 1,
+              money: { centAmount: 29 },
+              totalPrice: { centAmount: 29 },
+            },
+            { name: { en: 'Gift wrap' }, quantity: 1, money: { centAmount: 300 }, totalPrice: { centAmount: 300 } },
+            { name: { en: 'Voucher' }, quantity: 1, money: { centAmount: -500 }, totalPrice: { centAmount: -500 } },
+          ],
+          discountOnTotalPrice: { discountedAmount: { centAmount: 100 } },
+        } as unknown as Partial<Cart>),
+        false,
+      );
+
+      expect(lines.slice(1)).toEqual([
+        {
+          type: 'physical',
+          description: 'Gift wrap',
+          quantity: 1,
+          unitPrice: { currency: 'EUR', value: '3.00' },
+          totalAmount: { currency: 'EUR', value: '3.00' },
+        },
+        {
+          type: 'discount',
+          description: 'Voucher',
+          quantity: 1,
+          unitPrice: { currency: 'EUR', value: '-5.00' },
+          totalAmount: { currency: 'EUR', value: '-5.00' },
+        },
+        {
+          type: 'discount',
+          description: 'Discount amount',
+          quantity: 1,
+          unitPrice: { currency: 'EUR', value: '-1.00' },
+          totalAmount: { currency: 'EUR', value: '-1.00' },
+        },
+      ]);
+    });
+
+    it('should use the total as single unit when it exceeds price times quantity', () => {
+      const [line] = createExpressLines(
+        cart({ lineItems: [lineItem({ quantity: 2, totalPrice: { centAmount: 2100 } })] } as unknown as Partial<Cart>),
+        false,
+      );
+
+      expect(line).toMatchObject({
+        quantity: 1,
+        unitPrice: { currency: 'EUR', value: '21.00' },
+        totalAmount: { currency: 'EUR', value: '21.00' },
+      });
     });
   });
 
@@ -282,6 +396,53 @@ describe('Test express.utils.ts', () => {
           } as unknown as Partial<Cart>),
         ),
       ).toBe(5200);
+    });
+
+    it('should leave out the Mollie surcharge', () => {
+      expect(
+        getCartValueCentAmount(
+          cart({
+            lineItems: [{ totalPrice: { centAmount: 5000 } }],
+            customLineItems: [{ key: 'mollie-surcharge-line-item', totalPrice: { centAmount: 29 } }],
+          } as unknown as Partial<Cart>),
+        ),
+      ).toBe(5000);
+    });
+  });
+
+  describe('getExpressAmount', () => {
+    const surchargedCart = () =>
+      cart({
+        customLineItems: [{ key: 'mollie-surcharge-line-item', totalPrice: { centAmount: 29 } }],
+        totalPrice: { type: 'centPrecision', currencyCode: 'EUR', centAmount: 1524, fractionDigits: 2 },
+        shippingInfo: {
+          price: { centAmount: 595 },
+          discountedPrice: { value: { centAmount: 495 } },
+        },
+      } as unknown as Partial<Cart>);
+
+    it('should take the cart total without the Mollie surcharge', () => {
+      expect(getExpressAmount(surchargedCart(), false)).toEqual({
+        type: 'centPrecision',
+        currencyCode: 'EUR',
+        centAmount: 1495,
+        fractionDigits: 2,
+      });
+    });
+
+    it('should leave out the (discounted) shipping price with dynamic shipping', () => {
+      expect(getExpressAmount(surchargedCart(), true).centAmount).toBe(1000);
+    });
+
+    it('should keep the total without shipping info', () => {
+      expect(
+        getExpressAmount(
+          cart({
+            totalPrice: { currencyCode: 'EUR', centAmount: 1000, fractionDigits: 2 },
+          } as unknown as Partial<Cart>),
+          true,
+        ).centAmount,
+      ).toBe(1000);
     });
   });
 

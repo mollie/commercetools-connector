@@ -15,25 +15,28 @@ Express Components let the shopper pay with a wallet (PayPal, Google Pay, Apple 
 
 **Integration steps**
 
-1. Create a `payment` with `amountPlanned` = cart total and attach it to the cart. With dynamic shipping, `amountPlanned` excludes shipping. Express and the regular checkout share this payment; don't create a second one.
+1. Create a separate `payment` for Express and attach it to the cart, next to the payments of the regular checkout. Reuse it for new sessions; it is the payment with `sctm_express_session_response`. `amountPlanned` is set by the connector.
 2. Set `custom.fields.sctm_express_session_request` on the payment (see parameters below).
-3. The connector creates the session, sets `sctm_express_session_response` and clears the request field. A payment with a successful Charge or Authorization gets no new session (400); hide Express then.
+3. The connector creates the session with lines and amount from the cart, sets `amountPlanned`, stores `sctm_express_session_response` and clears the request field. Lines and amount leave out `mollie-surcharge-line-item` and, with dynamic shipping, the shipping costs. Once a payment of the cart has a successful Charge or Authorization, the request is rejected (400); hide Express then.
 4. Mount the component with the `clientAccessToken` from the response: `Mollie.Checkout(clientAccessToken).create('express-component')`.
-5. When the cart changes, update `amountPlanned`, set the request field again and remount with the new token. Payments of older sessions are not booked.
-6. After payment Mollie redirects to `redirectUrl` and calls the webhook, in any order. Show a pending state until the payment has a transaction with `interactionId` = Mollie payment id.
-7. Create the order once the transaction is `Success`.
+5. When the cart changes, set the request field again and remount with the new token. Payments of older sessions are not booked.
+6. After payment Mollie redirects to `redirectUrl` and calls the webhook, in any order. Show a pending state until a payment of the cart is paid (see below).
+7. Create the order once a payment of the cart is paid.
+
+**Several payments per cart**
+
+A payment is paid when it has a `Charge` or `Authorization` in state `Success`. A cart is paid as soon as one of its payments is. The order takes all payments of the cart; the paid one counts, payments flagged `expressDuplicatePayment` are refunded.
 
 **Parameters of `sctm_express_session_request`**
 
-| **Name**                | **Required** | **Note**                                                                                               |
-| ----------------------- | ------------ | ------------------------------------------------------------------------------------------------------ |
-| description             | √            | Mollie `description`, inherited by the payment                                                         |
-| redirectUrl             | √            | Mollie `redirectUrl`                                                                                   |
-| lines                   | √            | Mollie order lines, the sum must equal `amountPlanned`                                                 |
-| shipping                |              | `none` (default) or `dynamic`. With `none` the shop includes shipping in `lines` (type `shipping_fee`) |
-| requiredCustomerDetails |              | Subset of `email`, `billing-address`, `shipping-address`. Default: all three                           |
-| locale                  |              | Mollie `locale`                                                                                        |
-| metadata                |              | Added to the session metadata. `ctPaymentId`, `ctCartId` and `sessionRef` are set by the connector     |
+| **Name**                | **Required** | **Note**                                                                                             |
+| ----------------------- | ------------ | ---------------------------------------------------------------------------------------------------- |
+| description             | √            | Mollie `description`, inherited by the payment                                                       |
+| redirectUrl             | √            | Mollie `redirectUrl`                                                                                 |
+| shipping                |              | `none` (default) or `dynamic`. With `none` the cart's shipping costs are sent as `shipping_fee` line |
+| requiredCustomerDetails |              | Subset of `email`, `billing-address`, `shipping-address`. Default: all three                         |
+| locale                  |              | Mollie `locale`                                                                                      |
+| metadata                |              | Added to the session metadata. `ctPaymentId`, `ctCartId` and `sessionRef` are set by the connector   |
 
 _Example_
 
@@ -41,17 +44,7 @@ _Example_
 {
   "description": "Order 10001",
   "redirectUrl": "https://shop.example.com/checkout/return",
-  "shipping": "dynamic",
-  "lines": [
-    {
-      "type": "physical",
-      "description": "T-Shirt",
-      "quantity": 1,
-      "unitPrice": { "currency": "EUR", "value": "25.00" },
-      "totalAmount": { "currency": "EUR", "value": "25.00" },
-      "sku": "TS-001"
-    }
-  ]
+  "shipping": "dynamic"
 }
 ```
 
@@ -83,23 +76,23 @@ Fixed shipping options (Mollie `shipping.options`, set when the session is creat
 
 **After payment**
 
-The first paid Mollie payment wins. An abandoned redirect checkout does not block Express; if both are paid, the later one is flagged `expressDuplicatePayment`.
+The first paid payment of the cart wins. A payment paid later is booked on its own payment and flagged `expressDuplicatePayment`; refund it with a `Refund` transaction. Two payments paid at the same moment may not be flagged.
 
 The webhook
 
-- writes email and addresses to the cart, then the shipping method in a separate update. Without a billing address (PayPal) the shipping address is used,
+- writes email and addresses to the cart and removes `mollie-surcharge-line-item`, then sets the shipping method in a separate update. Without a billing address (PayPal) the shipping address is used. Skipped when another payment of the cart is already paid,
 - sets `amountPlanned` to the paid amount and `paymentMethodInfo.method` to the wallet or Mollie method,
 - adds a `Charge` transaction (`Authorization` for manual capture) with `interactionId` = Mollie payment id.
 
 Instead of failing, the webhook records problems as interface interactions on the payment:
 
-| **sctm_action_type**     | **Meaning**                                                                                                                                                                      |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| expressStalePayment      | An outdated session was paid. No transaction is added; refund the payment                                                                                                        |
-| expressDuplicatePayment  | Another Mollie payment of this payment was paid first. Express: no transaction is added; regular checkout: the transaction is booked. Refund the payment named in `sctm_request` |
-| expressAmountMismatch    | Cart total after the write back differs from the paid amount                                                                                                                     |
-| expressWriteBackFailed   | The cart could not be updated. `step`: `customerData` or `shippingMethod`; without `step` the cart is missing or not active                                                      |
-| expressUnreadableSession | `sctm_express_session_response` could not be parsed. No transaction is added; book or refund manually                                                                            |
+| **sctm_action_type**     | **Meaning**                                                                                                                       |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| expressStalePayment      | An outdated session was paid. No transaction is added; refund the payment                                                         |
+| expressDuplicatePayment  | Another payment of the cart was paid first (`paidCtPaymentId`, `paidInteractionId`). The cart is not changed; refund this payment |
+| expressAmountMismatch    | Cart total after the write back differs from the paid amount                                                                      |
+| expressWriteBackFailed   | The cart could not be updated. `step`: `customerData` or `shippingMethod`; without `step` the cart is missing or not active       |
+| expressUnreadableSession | `sctm_express_session_response` could not be parsed. No transaction is added; book or refund manually                             |
 
 **Apple Pay**
 

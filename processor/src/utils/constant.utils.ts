@@ -174,6 +174,8 @@ export const MOLLIE_SURCHARGE_LINE_DESCRIPTION = 'Total surcharge amount';
 
 export const MOLLIE_SHIPPING_LINE_DESCRIPTION = 'Shipping amount';
 
+export const MOLLIE_DISCOUNT_LINE_DESCRIPTION = 'Discount amount';
+
 export const EXPRESS_SHIPPING_OPTIONS_PATH = '/express/shipping-options';
 
 export const EXPRESS_LOG_PREFIX = 'SCTM - Express';

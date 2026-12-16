@@ -1,4 +1,4 @@
-import { Amount, SessionLineItem, SessionRequest } from 'mollie-api-typescript/models';
+import { Amount, SessionRequest } from 'mollie-api-typescript/models';
 
 export type ExpressShippingMode = 'none' | 'dynamic';
 export type ExpressRequiredCustomerDetail = 'email' | 'billing-address' | 'shipping-address';
@@ -9,7 +9,6 @@ export type ExpressRequiredCustomerDetail = 'email' | 'billing-address' | 'shipp
 export type ExpressSessionRequest = {
   description: string;
   redirectUrl: string;
-  lines: SessionLineItem[];
   locale?: string;
   metadata?: Record<string, unknown>;
   requiredCustomerDetails?: ExpressRequiredCustomerDetail[];

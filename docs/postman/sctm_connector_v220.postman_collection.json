@@ -2131,7 +2131,7 @@
 										"payments"
 									]
 								},
-								"description": "`amountPlanned` = cart total. With dynamic shipping it excludes shipping.",
+								"description": "A separate payment for Express, next to the payments of the regular checkout. `amountPlanned` is set by the connector when the session is created.",
 								"body": {
 									"mode": "raw",
 									"raw": "{\n    \"amountPlanned\": {\n        \"currencyCode\": \"EUR\",\n        \"centAmount\": 2500,\n        \"fractionDigits\": 2\n    },\n    \"paymentMethodInfo\": {\n        \"paymentInterface\": \"Mollie\"\n    },\n    \"custom\": {\n        \"type\": {\n            \"typeId\": \"type\",\n            \"key\": \"sctm-payment-custom-type\"\n        },\n        \"fields\": {}\n    }\n}"
@@ -2233,10 +2233,10 @@
 										"{{payment-id}}"
 									]
 								},
-								"description": "The connector creates the session, writes `sctm_express_session_response` and clears the request field. Mount the component with `clientAccessToken`. When the cart changes, update `amountPlanned` and send the request again.",
+								"description": "The connector creates the session, writes `sctm_express_session_response` and clears the request field. Mount the component with `clientAccessToken`. The connector sets `amountPlanned` to the session amount. When the cart changes, send the request again.",
 								"body": {
 									"mode": "raw",
-									"raw": "{\n    \"version\": {{payment-version}},\n    \"actions\": [\n        {\n            \"action\": \"setCustomField\",\n            \"name\": \"sctm_express_session_request\",\n            \"value\": \"{\\\"description\\\": \\\"Order 10001\\\", \\\"redirectUrl\\\": \\\"https://shop.example.com/checkout/return\\\", \\\"shipping\\\": \\\"dynamic\\\", \\\"lines\\\": [{\\\"type\\\": \\\"physical\\\", \\\"description\\\": \\\"T-Shirt\\\", \\\"quantity\\\": 1, \\\"unitPrice\\\": {\\\"currency\\\": \\\"EUR\\\", \\\"value\\\": \\\"25.00\\\"}, \\\"totalAmount\\\": {\\\"currency\\\": \\\"EUR\\\", \\\"value\\\": \\\"25.00\\\"}, \\\"sku\\\": \\\"TS-001\\\"}]}\"\n        }\n    ]\n}"
+									"raw": "{\n    \"version\": {{payment-version}},\n    \"actions\": [\n        {\n            \"action\": \"setCustomField\",\n            \"name\": \"sctm_express_session_request\",\n            \"value\": \"{\\\"description\\\": \\\"Order 10001\\\", \\\"redirectUrl\\\": \\\"https://shop.example.com/checkout/return\\\", \\\"shipping\\\": \\\"dynamic\\\"}\"\n        }\n    ]\n}"
 								}
 							},
 							"response": []

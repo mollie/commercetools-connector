@@ -24,6 +24,7 @@ import {
   CustomFields,
   EXPRESS_LOG_PREFIX,
   ExpressInterfaceInteractionTypes,
+  MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM,
 } from '../utils/constant.utils';
 import { logger } from '../utils/logger.utils';
 import { makeCTMoney } from '../utils/mollie.utils';
@@ -47,10 +48,10 @@ import {
 } from '../utils/express.utils';
 import { createMollieSession, getPaymentLineReferences } from '../mollie/payment.mollie';
 import { getPaymentExtension } from '../commercetools/extensions.commercetools';
-import { getCartFromPayment, updateCart } from '../commercetools/cart.commercetools';
+import { findCartWithPayments, getCartFromPayment, updateCart } from '../commercetools/cart.commercetools';
 import { getPaymentById as getCTPaymentById, updatePayment } from '../commercetools/payment.commercetools';
 import { getShippingMethodsMatchingCartLocation } from '../commercetools/shippingMethod.commercetools';
-import { addInterfaceInteraction, setCustomFields } from '../commercetools/action.commercetools';
+import { addInterfaceInteraction, removeCustomLineItem, setCustomFields } from '../commercetools/action.commercetools';
 import CustomError from '../errors/custom.error';
 
 const WEBHOOK_PATH = '/webhook';
@@ -70,15 +71,15 @@ const getExtensionUrl = async (): Promise<string> =>
  */
 export const handleCreateExpressSession = async (ctPayment: Payment): Promise<ControllerResponseType> => {
   const request = parseExpressSessionRequest(ctPayment);
-
-  if (findPaidTransaction(ctPayment)) {
-    throw new CustomError(400, `${EXPRESS_LOG_PREFIX} - Payment already has a successful transaction`);
-  }
-
   const shipping = request.shipping ?? 'none';
 
+  const cart = await getCartFromPayment(ctPayment.id, { expandPayments: true });
+
+  if (findPaidPayment(getCartPayments(cart, ctPayment))) {
+    throw new CustomError(400, `${EXPRESS_LOG_PREFIX} - A payment of the cart already has a successful transaction`);
+  }
+
   const extensionUrl = await getExtensionUrl();
-  const cart = await getCartFromPayment(ctPayment.id);
 
   if (cart.totalPrice.currencyCode !== ctPayment.amountPlanned.currencyCode) {
     throw new CustomError(400, `${EXPRESS_LOG_PREFIX} - Cart and payment currencies differ`);
@@ -110,9 +111,17 @@ export const handleCreateExpressSession = async (ctPayment: Payment): Promise<Co
     ...(callbackToken ? { callbackTokenHash: hashCallbackToken(callbackToken) } : {}),
   };
 
+  const amountPlanned = makeCTMoney(response.amount);
+  const amountActions: PaymentUpdateAction[] =
+    amountPlanned.centAmount !== ctPayment.amountPlanned.centAmount ||
+    amountPlanned.currencyCode !== ctPayment.amountPlanned.currencyCode
+      ? [{ action: 'changeAmountPlanned', amount: amountPlanned }]
+      : [];
+
   return {
     statusCode: 201,
     actions: [
+      ...amountActions,
       setCustomFields(CustomFields.express.session.response, JSON.stringify(response)),
       setCustomFields(CustomFields.express.session.request, ''),
       addInterfaceInteraction({
@@ -147,32 +156,65 @@ const hasFlag = (ctPayment: Payment, type: string, molliePaymentId: string): boo
       ),
   );
 
-// Express and the regular checkout share one payment; the first paid Mollie payment wins.
-const findPaidTransaction = (ctPayment: Payment, exceptMolliePaymentId?: string): Transaction | undefined =>
-  ctPayment.transactions.find(
-    (transaction) =>
-      (transaction.type === CTTransactionType.Charge || transaction.type === CTTransactionType.Authorization) &&
-      transaction.state === CTTransactionState.Success &&
-      (exceptMolliePaymentId === undefined || transaction.interactionId !== exceptMolliePaymentId),
-  );
+const isPaidTransaction = (transaction: Transaction): boolean =>
+  (transaction.type === CTTransactionType.Charge || transaction.type === CTTransactionType.Authorization) &&
+  transaction.state === CTTransactionState.Success;
 
-export const getDuplicatePaymentFlag = (ctPayment: Payment, molliePayment: MPayment): PaymentUpdateAction[] => {
-  if (molliePaymentToCTStatusMap[molliePayment.status] !== CTTransactionState.Success) {
+const getCartPayments = (cart: Cart | undefined, ctPayment: Payment): Payment[] => [
+  ctPayment,
+  ...(cart?.paymentInfo?.payments ?? [])
+    .map((reference) => reference.obj)
+    .filter((payment): payment is Payment => !!payment && payment.id !== ctPayment.id),
+];
+
+const findPaidPayment = (
+  payments: Payment[],
+  exceptMolliePaymentId?: string,
+): { ctPaymentId: string; transaction: Transaction } | undefined => {
+  for (const payment of payments) {
+    const transaction = payment.transactions.find(
+      (candidate) =>
+        isPaidTransaction(candidate) &&
+        (exceptMolliePaymentId === undefined || candidate.interactionId !== exceptMolliePaymentId),
+    );
+
+    if (transaction) {
+      return { ctPaymentId: payment.id, transaction };
+    }
+  }
+
+  return undefined;
+};
+
+export const getDuplicatePaymentFlag = async (
+  ctPayment: Payment,
+  molliePayment: MPayment,
+  cartPayments?: Payment[],
+): Promise<PaymentUpdateAction[]> => {
+  if (
+    molliePaymentToCTStatusMap[molliePayment.status] !== CTTransactionState.Success ||
+    ctPayment.transactions.some(
+      (transaction) => transaction.interactionId === molliePayment.id && isPaidTransaction(transaction),
+    ) ||
+    hasFlag(ctPayment, ExpressInterfaceInteractionTypes.duplicatePayment, molliePayment.id)
+  ) {
     return [];
   }
 
-  const paid = findPaidTransaction(ctPayment, molliePayment.id);
-  if (!paid || hasFlag(ctPayment, ExpressInterfaceInteractionTypes.duplicatePayment, molliePayment.id)) {
+  const payments = cartPayments ?? getCartPayments(await findCartWithPayments(ctPayment.id), ctPayment);
+  const paid = findPaidPayment(payments, molliePayment.id);
+  if (!paid) {
     return [];
   }
 
   logger.error(
-    `${EXPRESS_LOG_PREFIX} - Payment ${molliePayment.id} paid after ${paid.interactionId}, CommerceTools Payment ID: ${ctPayment.id}`,
+    `${EXPRESS_LOG_PREFIX} - Payment ${molliePayment.id} paid after ${paid.transaction.interactionId}, CommerceTools Payment ID: ${ctPayment.id}`,
   );
 
   return [
     flag(ExpressInterfaceInteractionTypes.duplicatePayment, molliePayment, {
-      paidInteractionId: paid.interactionId,
+      paidInteractionId: paid.transaction.interactionId,
+      paidCtPaymentId: paid.ctPaymentId,
       amount: molliePayment.amount,
     }),
   ];
@@ -207,6 +249,11 @@ const createCustomerDataActions = (cart: Cart, molliePayment: MPayment): CartUpd
 
   if (billing) {
     actions.push({ action: 'setBillingAddress', address: billing });
+  }
+
+  const surcharge = cart.customLineItems.find((item) => item.key === MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM);
+  if (surcharge) {
+    actions.push(removeCustomLineItem(surcharge.id));
   }
 
   return actions;
@@ -253,16 +300,19 @@ const logWriteBackError = (ctPayment: Payment, step: string, error: any) =>
  * Two updates, so a rejected shipping method does not block email and addresses. Failures are flagged on the
  * payment instead of thrown: the transaction must be booked in any case.
  */
-const writeBackToCart = async (ctPayment: Payment, molliePayment: MPayment): Promise<PaymentUpdateAction[]> => {
+const writeBackToCart = async (
+  ctPayment: Payment,
+  molliePayment: MPayment,
+  foundCart: Cart | undefined,
+): Promise<PaymentUpdateAction[]> => {
   const flags: PaymentUpdateAction[] = [];
-  let cart: Cart;
 
-  try {
-    cart = await getCartFromPayment(ctPayment.id);
-  } catch (error: any) {
-    logWriteBackError(ctPayment, 'customerData', error);
-    return [flag(ExpressInterfaceInteractionTypes.writeBackFailed, molliePayment, { error: error?.message })];
+  if (!foundCart) {
+    logger.error(`${EXPRESS_LOG_PREFIX} - No cart for the payment, CommerceTools Payment ID: ${ctPayment.id}`);
+    return [flag(ExpressInterfaceInteractionTypes.writeBackFailed, molliePayment, { error: 'Cart not found' })];
   }
+
+  let cart = foundCart;
 
   if (cart.cartState !== 'Active') {
     return [flag(ExpressInterfaceInteractionTypes.writeBackFailed, molliePayment, { cartState: cart.cartState })];
@@ -382,8 +432,13 @@ export const handleExpressPaymentWebhook = async (molliePayment: MPayment): Prom
     return true;
   }
 
-  if (findPaidTransaction(ctPayment)) {
-    const duplicateFlag = getDuplicatePaymentFlag(ctPayment, molliePayment);
+  const cart = await findCartWithPayments(ctPayment.id);
+  const cartPayments = getCartPayments(cart, ctPayment);
+  const paidPayment = findPaidPayment(cartPayments, molliePayment.id);
+  const duplicateFlag = await getDuplicatePaymentFlag(ctPayment, molliePayment, cartPayments);
+
+  // A second successful transaction on the same payment would make refunds ambiguous.
+  if (paidPayment?.ctPaymentId === ctPayment.id) {
     if (duplicateFlag.length) {
       await updatePayment(ctPayment, duplicateFlag);
     }
@@ -391,10 +446,10 @@ export const handleExpressPaymentWebhook = async (molliePayment: MPayment): Prom
     return true;
   }
 
-  const actions: PaymentUpdateAction[] = [];
+  const actions: PaymentUpdateAction[] = [...duplicateFlag];
 
-  if (WRITE_BACK_STATUSES.includes(molliePayment.status)) {
-    actions.push(...(await writeBackToCart(ctPayment, molliePayment)));
+  if (!paidPayment && WRITE_BACK_STATUSES.includes(molliePayment.status)) {
+    actions.push(...(await writeBackToCart(ctPayment, molliePayment, cart)));
   }
 
   const paid = makeCTMoney(molliePayment.amount);

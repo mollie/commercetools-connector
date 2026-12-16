@@ -2,6 +2,8 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   BaseAddress,
   Cart,
+  CentPrecisionMoney,
+  LocalizedString,
   Payment,
   ShippingMethod,
   ShippingRate,
@@ -9,16 +11,19 @@ import {
   TaxRate,
   TypedMoney,
 } from '@commercetools/platform-sdk';
+import { SessionLineItem } from 'mollie-api-typescript/models';
 import CustomError from '../errors/custom.error';
 import { logger } from './logger.utils';
 import { parseStringToJsonObject } from './app.utils';
-import { convertCTToMollieAmountValue, makeMollieAmount } from './mollie.utils';
+import { convertCTToMollieAmountValue, makeCTMoney, makeMollieAmount } from './mollie.utils';
 import {
   CustomFields,
   EXPRESS_SESSION_REF_METADATA_KEY,
   EXPRESS_SHIPPING_OPTIONS_PATH,
   EXPRESS_SHIPPING_REFERENCE_PREFIX,
   EXPRESS_LOG_PREFIX,
+  MOLLIE_DISCOUNT_LINE_DESCRIPTION,
+  MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM,
 } from './constant.utils';
 import {
   ExpressRequiredCustomerDetail,
@@ -72,10 +77,6 @@ export const parseExpressSessionRequest = (ctPayment: Payment): ExpressSessionRe
 
   if (!isHttpUrl(request.redirectUrl)) {
     fail('redirectUrl must be a valid URL', ctPayment.id);
-  }
-
-  if (!Array.isArray(request.lines) || request.lines.length === 0) {
-    fail('lines must be a non-empty array', ctPayment.id);
   }
 
   if (request.shipping !== undefined && request.shipping !== 'none' && request.shipping !== 'dynamic') {
@@ -139,8 +140,12 @@ export const createMollieSessionParams = (
   request: ExpressSessionRequest,
   options: { webhookUrl: string; sessionRef: string; callbackUrl?: string },
 ): MollieSessionCreateParams => {
-  if (options.callbackUrl && request.lines.some((line) => line.type === 'shipping_fee')) {
-    fail('lines must not contain a shipping_fee line when shipping is "dynamic"', ctPayment.id);
+  const dynamicShipping = !!options.callbackUrl;
+  const amount = getExpressAmount(cart, dynamicShipping);
+  const lines = createExpressLines(cart, dynamicShipping);
+
+  if (lines.reduce((sum, line) => sum + makeCTMoney(line.totalAmount).centAmount, 0) !== amount.centAmount) {
+    fail('Cart lines do not add up to the cart total', ctPayment.id);
   }
 
   const metadata: ExpressSessionMetadata = {
@@ -151,10 +156,10 @@ export const createMollieSessionParams = (
   };
 
   return {
-    amount: makeMollieAmount(ctPayment.amountPlanned),
+    amount: makeMollieAmount(amount),
     description: request.description,
     redirectUrl: request.redirectUrl,
-    lines: request.lines,
+    lines,
     ...(request.locale ? { locale: request.locale } : {}),
     metadata,
     payment: {
@@ -256,12 +261,115 @@ export const isValidShippingCallbackRequest = (body: unknown): body is ShippingC
   );
 };
 
+const getMollieSurchargeCentAmount = (cart: Cart): number =>
+  cart.customLineItems.find((item) => item.key === MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM)?.totalPrice.centAmount ?? 0;
+
 /**
  * Base for `freeAbove` as commercetools uses it: the sum of the (Custom) Line Item prices,
- * so discounts on the total price do not count.
+ * so discounts on the total price do not count. Without the Mollie surcharge, which the write-back removes.
  */
 export const getCartValueCentAmount = (cart: Cart): number =>
-  [...cart.lineItems, ...cart.customLineItems].reduce((sum, item) => sum + item.totalPrice.centAmount, 0);
+  [...cart.lineItems, ...cart.customLineItems].reduce((sum, item) => sum + item.totalPrice.centAmount, 0) -
+  getMollieSurchargeCentAmount(cart);
+
+const getLineDescription = (name: LocalizedString, locale?: string): string =>
+  (locale && (name[locale] ?? name[locale.split(/[-_]/)[0]])) || Object.values(name)[0] || '';
+
+const createLine = (
+  cart: Cart,
+  type: SessionLineItem['type'],
+  description: string,
+  quantity: number,
+  unitCentAmount: number,
+  totalCentAmount: number,
+  details: Pick<SessionLineItem, 'sku' | 'imageUrl'> = {},
+): SessionLineItem => {
+  const money = (centAmount: number) => ({
+    currency: cart.totalPrice.currencyCode,
+    value: convertCTToMollieAmountValue(centAmount, cart.totalPrice.fractionDigits),
+  });
+  const discountCentAmount = unitCentAmount * quantity - totalCentAmount;
+
+  // Mollie requires unitPrice * quantity - discountAmount = totalAmount
+  if (discountCentAmount < 0 || (totalCentAmount < 0 && discountCentAmount !== 0)) {
+    return {
+      type,
+      description,
+      quantity: 1,
+      unitPrice: money(totalCentAmount),
+      totalAmount: money(totalCentAmount),
+      ...details,
+    };
+  }
+
+  return {
+    type,
+    description,
+    quantity,
+    unitPrice: money(unitCentAmount),
+    ...(discountCentAmount > 0 ? { discountAmount: money(discountCentAmount) } : {}),
+    totalAmount: money(totalCentAmount),
+    ...details,
+  };
+};
+
+export const createExpressLines = (cart: Cart, dynamicShipping: boolean): SessionLineItem[] => {
+  const lines = cart.lineItems.map((item) =>
+    createLine(
+      cart,
+      'physical',
+      getLineDescription(item.name, cart.locale),
+      item.quantity,
+      item.price.value.centAmount,
+      item.totalPrice.centAmount,
+      {
+        ...(item.variant.sku ? { sku: item.variant.sku } : {}),
+        ...(item.variant.images?.[0]?.url ? { imageUrl: item.variant.images[0].url } : {}),
+      },
+    ),
+  );
+
+  cart.customLineItems
+    .filter((item) => item.key !== MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM)
+    .forEach((item) =>
+      lines.push(
+        createLine(
+          cart,
+          item.totalPrice.centAmount < 0 ? 'discount' : 'physical',
+          getLineDescription(item.name, cart.locale),
+          item.quantity,
+          item.money.centAmount,
+          item.totalPrice.centAmount,
+        ),
+      ),
+    );
+
+  const totalDiscount = cart.discountOnTotalPrice?.discountedAmount.centAmount;
+  if (totalDiscount) {
+    lines.push(createLine(cart, 'discount', MOLLIE_DISCOUNT_LINE_DESCRIPTION, 1, -totalDiscount, -totalDiscount));
+  }
+
+  const shippingInfo = cart.shippingInfo;
+  if (!dynamicShipping && shippingInfo) {
+    const shipping = (shippingInfo.discountedPrice?.value ?? shippingInfo.price).centAmount;
+    lines.push(createLine(cart, 'shipping_fee', shippingInfo.shippingMethodName, 1, shipping, shipping));
+  }
+
+  return lines;
+};
+
+export const getExpressAmount = (cart: Cart, dynamicShipping: boolean): CentPrecisionMoney => {
+  const shippingInfo = cart.shippingInfo;
+  const shipping =
+    dynamicShipping && shippingInfo ? (shippingInfo.discountedPrice?.value ?? shippingInfo.price).centAmount : 0;
+
+  return {
+    type: 'centPrecision',
+    currencyCode: cart.totalPrice.currencyCode,
+    fractionDigits: cart.totalPrice.fractionDigits,
+    centAmount: cart.totalPrice.centAmount - getMollieSurchargeCentAmount(cart) - shipping,
+  };
+};
 
 const getLocalizedName = (shippingMethod: ShippingMethod, locale?: string): string => {
   const names = shippingMethod.localizedName;
