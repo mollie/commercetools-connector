@@ -1257,8 +1257,6 @@ describe('createMollieCreatePaymentParams', () => {
 
   it.each([
     { method: MethodEnum.Bizum, currencyCode: 'EUR', country: 'ES', captureMode: 'automatic' },
-    { method: MethodEnum.Vipps, currencyCode: 'NOK', country: 'NO', captureMode: 'manual' },
-    { method: MethodEnum.Mobilepay, currencyCode: 'DKK', country: 'DK', captureMode: 'manual' },
     { method: MethodEnum.Wero, currencyCode: 'EUR', country: 'DE', captureMode: 'automatic' },
   ])(
     'should pass billingAddress.phone and captureMode through unchanged for method $method',

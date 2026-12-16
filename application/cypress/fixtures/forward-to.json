@@ -2098,80 +2098,10 @@
             "type": "application/hal+json"
           }
         }
-      },
-      {
-        "resource": "method",
-        "id": "vipps",
-        "description": "Vipps",
-        "minimumAmount": {
-          "value": "1.00",
-          "currency": "NOK"
-        },
-        "maximumAmount": {
-          "value": "115000.00",
-          "currency": "NOK"
-        },
-        "image": {
-          "size1x": "https://www.mollie.com/external/icons/payment-methods/vipps.png",
-          "size2x": "https://www.mollie.com/external/icons/payment-methods/vipps%402x.png",
-          "svg": "https://www.mollie.com/external/icons/payment-methods/vipps.svg"
-        },
-        "status": "activated",
-        "pricing": [
-          {
-            "description": "Vipps",
-            "fixed": {
-              "value": "0.25",
-              "currency": "EUR"
-            },
-            "variable": "1.25"
-          }
-        ],
-        "_links": {
-          "self": {
-            "href": "https://api.mollie.com/v2/methods/vipps",
-            "type": "application/hal+json"
-          }
-        }
-      },
-      {
-        "resource": "method",
-        "id": "mobilepay",
-        "description": "MobilePay",
-        "minimumAmount": {
-          "value": "0.01",
-          "currency": "DKK"
-        },
-        "maximumAmount": {
-          "value": "75000.00",
-          "currency": "DKK"
-        },
-        "image": {
-          "size1x": "https://www.mollie.com/external/icons/payment-methods/mobilepay.png",
-          "size2x": "https://www.mollie.com/external/icons/payment-methods/mobilepay%402x.png",
-          "svg": "https://www.mollie.com/external/icons/payment-methods/mobilepay.svg"
-        },
-        "status": "activated",
-        "pricing": [
-          {
-            "description": "MobilePay",
-            "fixed": {
-              "value": "0.25",
-              "currency": "EUR"
-            },
-            "variable": "1.25"
-          }
-        ],
-        "_links": {
-          "self": {
-            "href": "https://api.mollie.com/v2/methods/mobilepay",
-            "type": "application/hal+json"
-          }
-        }
       }
     ]
   },
-  "count": 36,
+  "count": 34,
   "_links": {
     "documentation": {
       "href": "https://docs.mollie.com/reference/v2/methods-api/list-all-methods",

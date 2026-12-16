@@ -37,12 +37,11 @@ And also, the targeted Payment object should not have any transactions with type
 The others params which listed [here](https://docs.mollie.com/reference/create-payment) can be passed through the custom field of the Payment object name **sctm_create_payment_request** with exactly
 the same format like the field ``redirectUrl`` above
 
-Some payment methods need a phone number. Pass it in `billingAddress.phone` of **sctm_create_payment_request**, in E.164 format, for example `+4712345678`:
+Some payment methods need a phone number. Pass it in `billingAddress.phone` of **sctm_create_payment_request**, in E.164 format, for example `+34600000000`:
 
 | Method | `billingAddress.phone` |
 |--------|------------------------|
 | `bizum` | Required |
-| `vipps`, `mobilepay` | Recommended. Without it, Mollie asks the customer for the number in the checkout |
 
 <br />
 

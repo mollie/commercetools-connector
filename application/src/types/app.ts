@@ -81,8 +81,6 @@ export enum SupportedPaymentMethods {
   swish = 'swish',
   wero = 'wero',
   bizum = 'bizum',
-  vipps = 'vipps',
-  mobilepay = 'mobilepay',
 }
 
 export const PaymentsWithResitrctedSurcharge = ['klarna', 'in3', 'alma'];

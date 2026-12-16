@@ -50,7 +50,6 @@ The connector accepts the following Mollie method IDs in `paymentMethodInfo.meth
 | KBC/CBC | `kbc` | |
 | Klarna | `klarna` | |
 | MB Way | `mbway` | |
-| MobilePay | `mobilepay` | Beta at Mollie. DKK, EUR. `billingAddress.phone` recommended |
 | Multibanco | `multibanco` | |
 | Pay by Bank | `paybybank` | |
 | Payconiq | `payconiq` | |
@@ -61,10 +60,9 @@ The connector accepts the following Mollie method IDs in `paymentMethodInfo.meth
 | Swish | `swish` | SEK |
 | Trustly | `trustly` | |
 | TWINT | `twint` | |
-| Vipps | `vipps` | Beta at Mollie. NOK. `billingAddress.phone` recommended |
 | Wero | `wero` | Beta at Mollie. EUR |
 
-Phone numbers are passed in `billingAddress.phone` of `sctm_create_payment_request`, in E.164 format, for example `+4712345678`.
+Phone numbers are passed in `billingAddress.phone` of `sctm_create_payment_request`, in E.164 format, for example `+34600000000`.
 
 ## Prerequisite
 

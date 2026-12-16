@@ -25,6 +25,4 @@ export const PAYMENT_METHODS = [
   'eps',
   'wero',
   'bizum',
-  'vipps',
-  'mobilepay',
 ];

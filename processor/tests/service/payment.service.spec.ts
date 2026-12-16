@@ -1480,7 +1480,7 @@ describe('Test handleCreatePayment', () => {
       expect(actual.statusCode).toBe(201);
     });
 
-    it.each(['wero', 'bizum', 'vipps', 'mobilepay', 'swish', 'riverty'])(
+    it.each(['wero', 'bizum', 'swish', 'riverty'])(
       'should create a %s payment through the Mollie client',
       async (method) => {
         (createMollieCreatePaymentParams as jest.Mock).mockReturnValueOnce({ method });

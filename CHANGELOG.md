@@ -8,8 +8,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 Added
 
-- Bizum, Vipps, MobilePay and Wero payment methods. These methods are in beta at Mollie and must be activated on the Mollie profile before they appear in the method list.
-- Bizum requires `billingAddress.phone` in E.164 format, for example `+34600000000`. For Vipps and MobilePay it is recommended: without it, Mollie asks the customer for the phone number in the checkout.
+- Bizum and Wero payment methods. These methods are in beta at Mollie and must be activated on the Mollie profile before they appear in the method list.
+- Bizum requires `billingAddress.phone` in E.164 format, for example `+34600000000`.
 
 ## v2.1.0
 
