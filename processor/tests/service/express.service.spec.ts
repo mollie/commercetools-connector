@@ -256,6 +256,121 @@ describe('Test express.service.ts', () => {
     });
   });
 
+  describe('cart change with a new session', () => {
+    // The cart changed from 10.00 to 25.00: the shop updated amountPlanned and sends a new request on the same payment.
+    const changedLine = {
+      description: 'Item',
+      quantity: 1,
+      unitPrice: { currency: 'EUR', value: '25.00' },
+      totalAmount: { currency: 'EUR', value: '25.00' },
+    };
+    const changedRequest = {
+      description: 'Order 1',
+      redirectUrl: 'https://shop.test/return',
+      lines: [changedLine],
+      shipping: 'dynamic',
+    };
+    const paymentWithCurrentSession = () =>
+      ctPayment(
+        {
+          sctm_express_session_response: storedSession(),
+          sctm_express_session_request: JSON.stringify(changedRequest),
+        },
+        {
+          amountPlanned: { type: 'centPrecision', currencyCode: 'EUR', centAmount: 2500, fractionDigits: 2 },
+        } as unknown as Partial<Payment>,
+      );
+
+    beforeEach(() => {
+      (getPaymentExtension as jest.Mock).mockReturnValue(
+        Promise.resolve({ destination: { type: 'HTTP', url: 'https://processor.test/processor' } }),
+      );
+      (getCartFromPayment as jest.Mock).mockReturnValue(
+        Promise.resolve({
+          ...cart,
+          lineItems: [{ totalPrice: { centAmount: 2500 } }],
+          totalPrice: { currencyCode: 'EUR', centAmount: 2500, fractionDigits: 2 },
+        }),
+      );
+      (createMollieSession as jest.Mock).mockReturnValue(
+        Promise.resolve({
+          id: 'sess_changed',
+          status: 'open',
+          clientAccessToken: 'changed-token',
+          amount: { currency: 'EUR', value: '25.00' },
+          createdAt: '2026-12-02T10:10:00+00:00',
+        }),
+      );
+    });
+
+    it('should create a new session with the changed amount and replace the stored session', async () => {
+      const result = await handleCreateExpressSession(paymentWithCurrentSession());
+
+      expect(createMollieSession).toHaveBeenCalledTimes(1);
+      expect(createMollieSession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          amount: { currency: 'EUR', value: '25.00' },
+          lines: [expect.objectContaining({ totalAmount: { currency: 'EUR', value: '25.00' } })],
+          metadata: { ctPaymentId: 'payment-id', ctCartId: 'cart-id', sessionRef: 'uuid-1' },
+        }),
+      );
+
+      expect(result.statusCode).toBe(201);
+      const stored = JSON.parse((result.actions?.[0] as any).value as string);
+      expect(result.actions?.[0]).toMatchObject({ action: 'setCustomField', name: 'sctm_express_session_response' });
+      expect(stored).toMatchObject({
+        sessionId: 'sess_changed',
+        clientAccessToken: 'changed-token',
+        sessionRef: 'uuid-1',
+        amount: { currency: 'EUR', value: '25.00' },
+      });
+      expect(stored.sessionRef).not.toBe('ref-current');
+      expect(stored.callbackTokenHash).not.toBe(hashCallbackToken(callbackToken));
+      expect(result.actions?.[1]).toEqual({
+        action: 'setCustomField',
+        name: 'sctm_express_session_request',
+        value: '',
+      });
+    });
+
+    it('should not book a payment of the session that was replaced by the cart change', async () => {
+      const result = await handleCreateExpressSession(paymentWithCurrentSession());
+      const newSession = (result.actions?.[0] as any).value as string;
+
+      // The payment after the extension applied the update actions: only the new session is stored.
+      (getPaymentById as jest.Mock).mockReturnValue(
+        Promise.resolve(
+          ctPayment({ sctm_express_session_response: newSession }, {
+            amountPlanned: { type: 'centPrecision', currencyCode: 'EUR', centAmount: 2500, fractionDigits: 2 },
+          } as unknown as Partial<Payment>),
+        ),
+      );
+
+      // The shopper still pays the component of the old session (10.00 cart, e.g. a second tab).
+      const webhookResult = await handleExpressPaymentWebhook(
+        molliePayment({
+          amount: { currency: 'EUR', value: '10.00' },
+          metadata: { ctPaymentId: 'payment-id', ctCartId: 'cart-id', sessionRef: 'ref-current' },
+        }),
+      );
+
+      expect(webhookResult).toBe(true);
+      expect(updateCart).not.toHaveBeenCalled();
+      expect(updatePayment).toHaveBeenCalledTimes(1);
+      const actions = (updatePayment as jest.Mock).mock.calls[0][1] as any[];
+      expect(actions).toHaveLength(1);
+      expect(actions[0]).toMatchObject({
+        action: 'addInterfaceInteraction',
+        fields: { sctm_action_type: 'expressStalePayment' },
+      });
+      expect(JSON.parse(actions[0].fields.sctm_response)).toMatchObject({
+        sessionRef: 'ref-current',
+        currentSessionRef: 'uuid-1',
+      });
+      expect(actions.some((action) => action.action === 'addTransaction')).toBe(false);
+    });
+  });
+
   describe('handleExpressPaymentWebhook', () => {
     it('should return undefined for payments without Express metadata', async () => {
       expect(await handleExpressPaymentWebhook(molliePayment({ metadata: null }))).toBeUndefined();
