@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## v2.2.0
+
+Added
+
+- Bizum and Wero payment methods. These methods are in beta at Mollie and must be activated on the Mollie profile before they appear in the method list.
+- Bizum requires `billingAddress.phone` in E.164 format, for example `+34600000000`.
+
 ## v2.1.0
 
 Added

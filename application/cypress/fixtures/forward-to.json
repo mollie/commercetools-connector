@@ -2028,10 +2028,80 @@
             "type": "application/hal+json"
           }
         }
+      },
+      {
+        "resource": "method",
+        "id": "wero",
+        "description": "Wero",
+        "minimumAmount": {
+          "value": "0.01",
+          "currency": "EUR"
+        },
+        "maximumAmount": {
+          "value": "10000.00",
+          "currency": "EUR"
+        },
+        "image": {
+          "size1x": "https://www.mollie.com/external/icons/payment-methods/wero.png",
+          "size2x": "https://www.mollie.com/external/icons/payment-methods/wero%402x.png",
+          "svg": "https://www.mollie.com/external/icons/payment-methods/wero.svg"
+        },
+        "status": "activated",
+        "pricing": [
+          {
+            "description": "Wero",
+            "fixed": {
+              "value": "0.25",
+              "currency": "EUR"
+            },
+            "variable": "1.25"
+          }
+        ],
+        "_links": {
+          "self": {
+            "href": "https://api.mollie.com/v2/methods/wero",
+            "type": "application/hal+json"
+          }
+        }
+      },
+      {
+        "resource": "method",
+        "id": "bizum",
+        "description": "Bizum",
+        "minimumAmount": {
+          "value": "0.50",
+          "currency": "EUR"
+        },
+        "maximumAmount": {
+          "value": "2000.00",
+          "currency": "EUR"
+        },
+        "image": {
+          "size1x": "https://www.mollie.com/external/icons/payment-methods/bizum.png",
+          "size2x": "https://www.mollie.com/external/icons/payment-methods/bizum%402x.png",
+          "svg": "https://www.mollie.com/external/icons/payment-methods/bizum.svg"
+        },
+        "status": "activated",
+        "pricing": [
+          {
+            "description": "Bizum",
+            "fixed": {
+              "value": "0.25",
+              "currency": "EUR"
+            },
+            "variable": "1.25"
+          }
+        ],
+        "_links": {
+          "self": {
+            "href": "https://api.mollie.com/v2/methods/bizum",
+            "type": "application/hal+json"
+          }
+        }
       }
     ]
   },
-  "count": 32,
+  "count": 34,
   "_links": {
     "documentation": {
       "href": "https://docs.mollie.com/reference/v2/methods-api/list-all-methods",

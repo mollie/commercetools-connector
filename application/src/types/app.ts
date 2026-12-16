@@ -79,6 +79,8 @@ export enum SupportedPaymentMethods {
   payconiq = 'payconiq',
   riverty = 'riverty',
   swish = 'swish',
+  wero = 'wero',
+  bizum = 'bizum',
 }
 
 export const PaymentsWithResitrctedSurcharge = ['klarna', 'in3', 'alma'];
