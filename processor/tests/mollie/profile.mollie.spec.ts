@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
 import { getProfile } from '../../src/mollie/profile.mollie';
-import { MollieApiError, Profile } from '@mollie/api-client';
+import { ProfileResponse } from 'mollie-api-typescript/models';
+import { ErrorResponse } from 'mollie-api-typescript/models/errors';
 import { initMollieClient } from '../../src/client/mollie.client';
 
 jest.mock('../../src/client/mollie.client', () => ({
@@ -8,7 +9,7 @@ jest.mock('../../src/client/mollie.client', () => ({
 }));
 
 describe('Test profile.mollie.ts', () => {
-  let mockProfile: Profile;
+  let mockProfile: ProfileResponse;
 
   beforeEach(() => {
     mockProfile = {
@@ -16,7 +17,7 @@ describe('Test profile.mollie.ts', () => {
       name: 'Test Profile',
       website: 'https://example.com',
       status: 'verified',
-    } as unknown as Profile;
+    } as unknown as ProfileResponse;
 
     (initMollieClient as jest.Mock).mockReturnValue({
       profiles: {
@@ -35,25 +36,30 @@ describe('Test profile.mollie.ts', () => {
     expect(initMollieClient).toHaveBeenCalled();
   });
 
-  it('should return Mollie API errors when fetching the profile', async () => {
-    const errorMessage = `SCTM - getProfile - error: Missing authentication, or failed to authenticate, field: undefined"`;
+  it('should throw a CustomError with the Mollie detail when Mollie returns an API error', async () => {
+    const mollieError = Object.assign(Object.create(ErrorResponse.prototype), {
+      detail: 'Missing authentication, or failed to authenticate',
+    });
     (initMollieClient as jest.Mock).mockReturnValue({
       profiles: {
-        getCurrent: jest.fn().mockReturnValue(new MollieApiError(errorMessage)),
+        // @ts-expect-error: mockRejectedValue type
+        getCurrent: jest.fn().mockRejectedValue(mollieError),
       },
     });
 
-    await expect(getProfile()).resolves.toThrow(errorMessage);
+    await expect(getProfile()).rejects.toThrow(
+      'SCTM - getProfile - error: Missing authentication, or failed to authenticate, field: undefined',
+    );
   });
 
-  it('should return unknown errors when fetching the profile', async () => {
-    const errorMessage = 'SCTM - getProfile - Failed to get Mollie profile with unknown errors';
+  it('should throw a general error when an unknown exception is thrown', async () => {
     (initMollieClient as jest.Mock).mockReturnValue({
       profiles: {
-        getCurrent: jest.fn().mockReturnValue(new Error(errorMessage)),
+        // @ts-expect-error: mockRejectedValue type
+        getCurrent: jest.fn().mockRejectedValue(new Error('Network down')),
       },
     });
 
-    await expect(getProfile()).resolves.toThrow(errorMessage);
+    await expect(getProfile()).rejects.toThrow('SCTM - getProfile - Failed to get Mollie profile with unknown errors');
   });
 });

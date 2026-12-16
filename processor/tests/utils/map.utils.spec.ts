@@ -6,14 +6,14 @@ import {
   mapCommercetoolsPaymentCustomFieldsToMollieListParams,
 } from '../../src/utils/map.utils';
 import { Cart, Payment } from '@commercetools/platform-sdk';
-import { MethodsListParams, PaymentCreateParams, PaymentMethod } from '@mollie/api-client';
+import { MethodEnum } from 'mollie-api-typescript/models';
 import {
   MOLLIE_SHIPPING_LINE_DESCRIPTION,
   MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM,
   MOLLIE_SURCHARGE_LINE_DESCRIPTION,
 } from '../../src/utils/constant.utils';
 import { calculateDueDate, makeMollieAmount } from '../../src/utils/mollie.utils';
-import { CustomPaymentMethod } from '../../src/types/mollie.types';
+import { CustomPaymentMethod, MethodsListParams, PaymentCreateParams } from '../../src/types/mollie.types';
 
 jest.mock('../../src/utils/mollie.utils.ts', () => ({
   // @ts-expect-error ignore type error
@@ -260,7 +260,7 @@ describe('createMollieCreatePaymentParams', () => {
       transactions: [],
       interfaceInteractions: [],
       paymentMethodInfo: {
-        method: PaymentMethod.ideal + ',ideal_TEST',
+        method: MethodEnum.Ideal + ',ideal_TEST',
       },
       custom: {
         type: {
@@ -281,7 +281,7 @@ describe('createMollieCreatePaymentParams', () => {
       cart,
     );
     expect(mollieCreatePaymentParams).toEqual({
-      method: PaymentMethod.ideal,
+      method: MethodEnum.Ideal,
       amount: {
         currency: 'EUR',
         value: '10.00',
@@ -330,7 +330,7 @@ describe('createMollieCreatePaymentParams', () => {
       transactions: [],
       interfaceInteractions: [],
       paymentMethodInfo: {
-        method: PaymentMethod.bancontact,
+        method: MethodEnum.Bancontact,
       },
       custom: {
         type: {
@@ -351,7 +351,7 @@ describe('createMollieCreatePaymentParams', () => {
       cart,
     );
     expect(mollieCreatePaymentParams).toEqual({
-      method: PaymentMethod.bancontact,
+      method: MethodEnum.Bancontact,
       amount: {
         currency: 'EUR',
         value: '10.00',
@@ -395,7 +395,7 @@ describe('createMollieCreatePaymentParams', () => {
       transactions: [],
       interfaceInteractions: [],
       paymentMethodInfo: {
-        method: PaymentMethod.banktransfer,
+        method: MethodEnum.Banktransfer,
       },
       custom: {
         type: {
@@ -420,7 +420,7 @@ describe('createMollieCreatePaymentParams', () => {
     );
 
     expect(mollieCreatePaymentParams).toEqual({
-      method: PaymentMethod.banktransfer,
+      method: MethodEnum.Banktransfer,
       amount: {
         currency: 'EUR',
         value: '10.00',
@@ -463,7 +463,7 @@ describe('createMollieCreatePaymentParams', () => {
       transactions: [],
       interfaceInteractions: [],
       paymentMethodInfo: {
-        method: PaymentMethod.przelewy24,
+        method: MethodEnum.Przelewy24,
       },
       custom: {
         type: {
@@ -484,7 +484,7 @@ describe('createMollieCreatePaymentParams', () => {
       cart,
     );
     expect(mollieCreatePaymentParams).toEqual({
-      method: PaymentMethod.przelewy24,
+      method: MethodEnum.Przelewy24,
       amount: {
         currency: 'EUR',
         value: '10.00',
@@ -527,7 +527,7 @@ describe('createMollieCreatePaymentParams', () => {
       transactions: [],
       interfaceInteractions: [],
       paymentMethodInfo: {
-        method: PaymentMethod.kbc,
+        method: MethodEnum.Kbc,
       },
       custom: {
         type: {
@@ -548,7 +548,7 @@ describe('createMollieCreatePaymentParams', () => {
       cart,
     );
     expect(mollieCreatePaymentParams).toEqual({
-      method: PaymentMethod.kbc,
+      method: MethodEnum.Kbc,
       amount: {
         currency: 'EUR',
         value: '10.00',
@@ -655,7 +655,7 @@ describe('createMollieCreatePaymentParams', () => {
       transactions: [],
       interfaceInteractions: [],
       paymentMethodInfo: {
-        method: PaymentMethod.applepay,
+        method: MethodEnum.Applepay,
       },
       custom: {
         type: {
@@ -676,7 +676,7 @@ describe('createMollieCreatePaymentParams', () => {
       cart,
     );
     expect(mollieCreatePaymentParams).toEqual({
-      method: PaymentMethod.applepay,
+      method: MethodEnum.Applepay,
       amount: {
         currency: 'EUR',
         value: '10.00',
@@ -719,7 +719,7 @@ describe('createMollieCreatePaymentParams', () => {
       transactions: [],
       interfaceInteractions: [],
       paymentMethodInfo: {
-        method: PaymentMethod.paypal,
+        method: MethodEnum.Paypal,
       },
       custom: {
         type: {
@@ -740,7 +740,7 @@ describe('createMollieCreatePaymentParams', () => {
       cart,
     );
     expect(mollieCreatePaymentParams).toEqual({
-      method: PaymentMethod.paypal,
+      method: MethodEnum.Paypal,
       amount: {
         currency: 'EUR',
         value: '10.00',
@@ -784,7 +784,7 @@ describe('createMollieCreatePaymentParams', () => {
       transactions: [],
       interfaceInteractions: [],
       paymentMethodInfo: {
-        method: PaymentMethod.giftcard,
+        method: MethodEnum.Giftcard,
       },
       custom: {
         type: {
@@ -805,7 +805,7 @@ describe('createMollieCreatePaymentParams', () => {
       cart,
     );
     expect(mollieCreatePaymentParams).toEqual({
-      method: PaymentMethod.giftcard,
+      method: MethodEnum.Giftcard,
       amount: {
         currency: 'EUR',
         value: '10.00',
@@ -869,7 +869,7 @@ describe('createMollieCreatePaymentParams', () => {
       transactions: [],
       interfaceInteractions: [],
       paymentMethodInfo: {
-        method: PaymentMethod.paypal,
+        method: MethodEnum.Paypal,
       },
       custom: {
         type: {
@@ -890,7 +890,7 @@ describe('createMollieCreatePaymentParams', () => {
       cart,
     );
     expect(mollieCreatePaymentParams).toEqual({
-      method: PaymentMethod.paypal,
+      method: MethodEnum.Paypal,
       amount: {
         currency: 'EUR',
         value: '20.00',
@@ -932,7 +932,7 @@ describe('createMollieCreatePaymentParams', () => {
       transactions: [],
       interfaceInteractions: [],
       paymentMethodInfo: {
-        method: PaymentMethod.przelewy24,
+        method: MethodEnum.Przelewy24,
       },
       custom: {
         type: {
@@ -955,7 +955,7 @@ describe('createMollieCreatePaymentParams', () => {
     );
 
     expect(mollieCreatePaymentParams).toEqual({
-      method: PaymentMethod.przelewy24,
+      method: MethodEnum.Przelewy24,
       amount: {
         currency: 'EUR',
         value: '20.00',
@@ -1043,7 +1043,7 @@ describe('createMollieCreatePaymentParams', () => {
       transactions: [],
       interfaceInteractions: [],
       paymentMethodInfo: {
-        method: PaymentMethod.paypal,
+        method: MethodEnum.Paypal,
       },
       custom: {
         type: {
@@ -1065,7 +1065,7 @@ describe('createMollieCreatePaymentParams', () => {
       cart,
     );
     expect(mollieCreatePaymentParams).toEqual({
-      method: PaymentMethod.paypal,
+      method: MethodEnum.Paypal,
       amount: {
         currency: 'EUR',
         value: '20.00',
@@ -1158,7 +1158,7 @@ describe('createMollieCreatePaymentParams', () => {
       transactions: [],
       interfaceInteractions: [],
       paymentMethodInfo: {
-        method: PaymentMethod.paypal,
+        method: MethodEnum.Paypal,
       },
       custom: {
         type: {
@@ -1180,7 +1180,7 @@ describe('createMollieCreatePaymentParams', () => {
       cart,
     );
     expect(mollieCreatePaymentParams).toEqual({
-      method: PaymentMethod.paypal,
+      method: MethodEnum.Paypal,
       amount: {
         currency: 'EUR',
         value: '20.00',
@@ -1220,7 +1220,7 @@ describe('createMollieCreatePaymentParams', () => {
       transactions: [],
       interfaceInteractions: [],
       paymentMethodInfo: {
-        method: PaymentMethod.klarna,
+        method: MethodEnum.Klarna,
       },
       custom: {
         type: {
@@ -1242,7 +1242,7 @@ describe('createMollieCreatePaymentParams', () => {
     );
 
     expect(mollieCreatePaymentParams).toEqual({
-      method: PaymentMethod.klarna,
+      method: MethodEnum.Klarna,
       amount: {
         currency: 'EUR',
         value: '10.00',
@@ -1290,7 +1290,7 @@ describe('createMollieCreatePaymentParams', () => {
       transactions: [],
       interfaceInteractions: [],
       paymentMethodInfo: {
-        method: PaymentMethod.klarna,
+        method: MethodEnum.Klarna,
       },
       custom: {
         type: {
@@ -1313,7 +1313,7 @@ describe('createMollieCreatePaymentParams', () => {
     );
 
     expect(mollieCreatePaymentParams).toEqual({
-      method: PaymentMethod.klarna,
+      method: MethodEnum.Klarna,
       amount: {
         currency: 'EUR',
         value: '25.00',

@@ -1,27 +1,37 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { cancelPaymentRefund, createPaymentRefund, getPaymentRefund } from '../../src/mollie/refund.mollie';
 import {
-  MollieApiError,
+  cancelPaymentRefund,
+  createPaymentRefund,
+  getPaymentRefund,
+  listPaymentRefunds,
+} from '../../src/mollie/refund.mollie';
+import { ErrorResponse } from 'mollie-api-typescript/models/errors';
+import {
   PaymentRefundCancelParams,
   PaymentRefundCreateParams,
   PaymentRefundGetParams,
-} from '@mollie/api-client';
+} from '../../src/types/mollie.types';
 import CustomError from '../../src/errors/custom.error';
 import { logger } from '../../src/utils/logger.utils';
 
 const mockPaymentRefundGet = jest.fn();
 const mockPaymentRefundCreate = jest.fn();
 const mockPaymentRefundCancel = jest.fn();
+const mockPaymentRefundList = jest.fn();
 
 jest.mock('../../src/client/mollie.client', () => ({
   initMollieClient: jest.fn(() => ({
-    paymentRefunds: {
+    refunds: {
       get: mockPaymentRefundGet,
       create: mockPaymentRefundCreate,
       cancel: mockPaymentRefundCancel,
+      list: mockPaymentRefundList,
     },
   })),
 }));
+
+const createMollieApiError = (detail: string): ErrorResponse =>
+  Object.assign(Object.create(ErrorResponse.prototype), { message: detail, detail });
 
 describe('createPaymentRefund', () => {
   afterEach(() => {
@@ -40,12 +50,15 @@ describe('createPaymentRefund', () => {
     await createPaymentRefund(paymentCreateRefund);
 
     expect(mockPaymentRefundCreate).toHaveBeenCalledTimes(1);
-    expect(mockPaymentRefundCreate).toHaveBeenCalledWith(paymentCreateRefund);
+    expect(mockPaymentRefundCreate).toHaveBeenCalledWith({
+      paymentId: 'tr_12345',
+      refundRequest: { amount: paymentCreateRefund.amount },
+    });
   });
 
   it('with exception', async () => {
     const errorMessage = 'Something wrong happened';
-    const mollieApiError = new MollieApiError(errorMessage);
+    const mollieApiError = createMollieApiError(errorMessage);
 
     (mockPaymentRefundCreate as jest.Mock).mockImplementation(() => {
       throw mollieApiError;
@@ -109,12 +122,12 @@ describe('getPaymentRefund', () => {
     await getPaymentRefund('refund_id_1', paymentGetRefundParams);
 
     expect(mockPaymentRefundGet).toHaveBeenCalledTimes(1);
-    expect(mockPaymentRefundGet).toHaveBeenCalledWith('refund_id_1', paymentGetRefundParams);
+    expect(mockPaymentRefundGet).toHaveBeenCalledWith({ paymentId: 'tr_12345', refundId: 'refund_id_1' });
   });
 
-  it('should be able to return a proper error message when error which is an instance of MollieApiError occurred', async () => {
+  it('should be able to return a proper error message when error which is an instance of ErrorResponse occurred', async () => {
     const errorMessage = 'Something wrong happened';
-    const mollieApiError = new MollieApiError(errorMessage);
+    const mollieApiError = createMollieApiError(errorMessage);
 
     (mockPaymentRefundGet as jest.Mock).mockImplementation(() => {
       throw mollieApiError;
@@ -137,7 +150,7 @@ describe('getPaymentRefund', () => {
     }
   });
 
-  it('should be able to return a proper error message when error which is not an instance of MollieApiError occurred', async () => {
+  it('should be able to return a proper error message when error which is not an instance of ErrorResponse occurred', async () => {
     const unexpectedError = new CustomError(400, 'dummy message');
 
     (mockPaymentRefundGet as jest.Mock).mockImplementation(() => {
@@ -178,12 +191,12 @@ describe('cancelPaymentRefund', () => {
     await cancelPaymentRefund('refund_id_1', paymentCancelRefund);
 
     expect(mockPaymentRefundCancel).toHaveBeenCalledTimes(1);
-    expect(mockPaymentRefundCancel).toHaveBeenCalledWith('refund_id_1', paymentCancelRefund);
+    expect(mockPaymentRefundCancel).toHaveBeenCalledWith({ paymentId: 'tr_12345', refundId: 'refund_id_1' });
   });
 
-  it('should be able to return a proper error message when error which is an instance of MollieApiError occurred', async () => {
+  it('should be able to return a proper error message when error which is an instance of ErrorResponse occurred', async () => {
     const errorMessage = 'Something wrong happened';
-    const mollieApiError = new MollieApiError(errorMessage);
+    const mollieApiError = createMollieApiError(errorMessage);
 
     (mockPaymentRefundCancel as jest.Mock).mockImplementation(() => {
       throw mollieApiError;
@@ -206,7 +219,7 @@ describe('cancelPaymentRefund', () => {
     }
   });
 
-  it('should be able to return a proper error message when error which is not an instance of MollieApiError occurred', async () => {
+  it('should be able to return a proper error message when error which is not an instance of ErrorResponse occurred', async () => {
     const unexpectedError = new CustomError(400, 'Unknown error');
 
     (mockPaymentRefundCancel as jest.Mock).mockImplementation(() => {
@@ -231,5 +244,26 @@ describe('cancelPaymentRefund', () => {
         },
       );
     }
+  });
+});
+
+describe('listPaymentRefunds', () => {
+  it('should list the refunds of the payment in one request', async () => {
+    const refunds = [{ id: 're_1', status: 'refunded', amount: { currency: 'EUR', value: '10.00' } }];
+    // @ts-expect-error: mockResolvedValue type
+    mockPaymentRefundList.mockResolvedValue({ result: { count: 1, embedded: { refunds } } });
+
+    const result = await listPaymentRefunds('tr_12345');
+
+    expect(mockPaymentRefundList).toHaveBeenCalledWith({ paymentId: 'tr_12345', limit: 250 });
+    expect(result).toEqual(refunds);
+  });
+
+  it('should pass Mollie errors on to the caller', async () => {
+    const mollieApiError = createMollieApiError('The payment does not exist');
+    // @ts-expect-error: mockRejectedValue type
+    mockPaymentRefundList.mockRejectedValue(mollieApiError);
+
+    await expect(listPaymentRefunds('tr_12345')).rejects.toBe(mollieApiError);
   });
 });

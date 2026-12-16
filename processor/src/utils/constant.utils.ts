@@ -1,5 +1,5 @@
 import { version as PACKAGE_VERSION } from '../../package.json';
-import { PaymentMethod } from '@mollie/api-client';
+import { MethodResponse } from 'mollie-api-typescript/models';
 
 export const LIBRARY_NAME = 'ShopmacherCommercetoolsMollieConnector';
 
@@ -9,9 +9,7 @@ export const MOLLIE_AGENT_INFO = 'uap/NJTCs6RvSnqbvawh';
 
 export const VERSION_STRING = `${LIBRARY_NAME}/${LIBRARY_VERSION}`;
 
-export const MOLLIE_VERSION_STRINGS = [VERSION_STRING, MOLLIE_AGENT_INFO];
-
-export const MOLLIE_USER_AGENT = MOLLIE_VERSION_STRINGS.join(' ');
+export const MOLLIE_USER_AGENT = `${VERSION_STRING} ${MOLLIE_AGENT_INFO}`;
 
 // Stays below PAYMENT_EXTENSION_TIMEOUT_MS
 export const MOLLIE_REQUEST_TIMEOUT_MS = 8000;
@@ -153,7 +151,7 @@ export const ErrorMessages = {
   paymentObjectNotFound: 'Object ctPayment not found',
 };
 
-export const PAY_LATER_ENUMS = [PaymentMethod.klarnapaylater, PaymentMethod.klarnasliceit];
+export const PAY_LATER_ENUMS: string[] = [MethodResponse.Klarnapaylater, MethodResponse.Klarnasliceit];
 
 export const CancelStatusText = 'Cancelled from shop side';
 

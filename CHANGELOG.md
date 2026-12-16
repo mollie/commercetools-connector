@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## v2.1.0
+
+Added
+
+- Processor functions to create and get a session through the Mollie Checkout Sessions API. No payment flow uses them yet.
+
+Changed
+
+- The processor calls Mollie through `mollie-api-typescript` instead of the deprecated `@mollie/api-client`.
+- `GET /application/methods` and BLIK payments use the Mollie client instead of direct API requests. A payment whose method `mollie-api-typescript` does not list yet still uses a direct API request.
+- The webhook reads the refunds of a payment with a separate Mollie request, because `mollie-api-typescript` does not return embedded refunds. Each webhook call now makes two Mollie API requests instead of one.
+- Mollie requests through the client time out after 8 seconds and are not retried.
+- The `User-Agent` header of Mollie requests starts with the client identifier (`Speakeasy/<version> TypeScript/<node version> mollie-api-typescript/<version>`), followed by the connector version and the Mollie partner ID.
+- The Mollie client checks request parameters before it sends a request. An invalid value, such as an unknown `locale`, now fails in the connector with an "unknown errors" message. Previously, the response carried the Mollie error detail.
+
 ## v2.0.0
 
 Changed

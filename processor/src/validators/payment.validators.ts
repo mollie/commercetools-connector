@@ -1,5 +1,5 @@
 import { Payment as CTPayment } from '@commercetools/platform-sdk';
-import { PaymentMethod as MolliePaymentMethods } from '@mollie/api-client';
+import { MethodEnum as MolliePaymentMethods } from 'mollie-api-typescript/models';
 import SkipError from '../errors/skip.error';
 import CustomError from '../errors/custom.error';
 import { logger } from '../utils/logger.utils';
@@ -56,9 +56,13 @@ const validateBlik = (paymentCustomFields: any, ctPayment: CTPayment): void => {
 export const paymentMethodRequiredExtraParameters = (
   method: string,
 ): method is MolliePaymentMethods | CustomPaymentMethod => {
-  return [MolliePaymentMethods.creditcard, CustomPaymentMethod.blik, MolliePaymentMethods.banktransfer].includes(
-    method as MolliePaymentMethods | CustomPaymentMethod,
-  );
+  const methodsWithExtraParameters: string[] = [
+    MolliePaymentMethods.Creditcard,
+    CustomPaymentMethod.blik,
+    MolliePaymentMethods.Banktransfer,
+  ];
+
+  return methodsWithExtraParameters.includes(method);
 };
 
 /**
@@ -251,13 +255,13 @@ export const checkPaymentMethodSpecificParameters = async (ctPayment: CTPayment,
 
   const paymentMethodConfig = await getSingleMethodConfigObject(method);
 
-  if (method === MolliePaymentMethods.creditcard) {
+  if (method === MolliePaymentMethods.Creditcard) {
     const cardComponentEnabled = paymentMethodConfig.value.banktransferDueDate;
 
     if (cardComponentEnabled) {
       validateCardToken(paymentCustomFields?.cardToken, ctPayment);
     }
-  } else if (method === MolliePaymentMethods.banktransfer) {
+  } else if (method === MolliePaymentMethods.Banktransfer) {
     validateBanktransfer(paymentCustomFields, ctPayment);
   } else if (method === CustomPaymentMethod.blik) {
     validateBlik(paymentCustomFields, ctPayment);

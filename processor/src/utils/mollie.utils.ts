@@ -1,6 +1,6 @@
 import { CentPrecisionMoney } from '@commercetools/platform-sdk';
 import { CTMoney, CTTransactionState } from '../types/commercetools.types';
-import { PaymentStatus, RefundStatus } from '@mollie/api-client';
+import { PaymentResponseStatus, RefundResponseStatus } from 'mollie-api-typescript/models';
 import { DEFAULT_DUE_DATE, DUE_DATE_PATTERN } from './constant.utils';
 import { logger } from './logger.utils';
 import CustomError from '../errors/custom.error';
@@ -39,22 +39,22 @@ export const isPayment = (resourceId: string): boolean => {
 };
 
 export const shouldPaymentStatusUpdate = (
-  molliePaymentStatus: PaymentStatus,
+  molliePaymentStatus: PaymentResponseStatus,
   ctTransactionState: CTTransactionState,
 ): boolean => {
   let shouldUpdate: boolean;
 
   switch (molliePaymentStatus) {
     // Success statuses
-    case PaymentStatus.paid:
-    case PaymentStatus.authorized:
+    case PaymentResponseStatus.Paid:
+    case PaymentResponseStatus.Authorized:
       shouldUpdate = ctTransactionState !== CTTransactionState.Success;
       break;
 
     // Failure statuses
-    case PaymentStatus.canceled:
-    case PaymentStatus.failed:
-    case PaymentStatus.expired:
+    case PaymentResponseStatus.Canceled:
+    case PaymentResponseStatus.Failed:
+    case PaymentResponseStatus.Expired:
       shouldUpdate = ctTransactionState !== CTTransactionState.Failure;
       break;
 
@@ -71,23 +71,23 @@ export const shouldPaymentStatusUpdate = (
  * @param ctTransactionStatus
  */
 export const shouldRefundStatusUpdate = (
-  mollieRefundStatus: RefundStatus,
+  mollieRefundStatus: RefundResponseStatus,
   ctTransactionStatus: CTTransactionState,
 ): boolean => {
   let shouldUpdate: boolean;
 
   switch (mollieRefundStatus) {
-    case RefundStatus.queued:
-    case RefundStatus.pending:
-    case RefundStatus.processing:
+    case RefundResponseStatus.Queued:
+    case RefundResponseStatus.Pending:
+    case RefundResponseStatus.Processing:
       shouldUpdate = ctTransactionStatus !== CTTransactionState.Pending;
       break;
 
-    case RefundStatus.refunded:
+    case RefundResponseStatus.Refunded:
       shouldUpdate = ctTransactionStatus !== CTTransactionState.Success;
       break;
 
-    case RefundStatus.failed:
+    case RefundResponseStatus.Failed:
       shouldUpdate = ctTransactionStatus !== CTTransactionState.Failure;
       break;
 

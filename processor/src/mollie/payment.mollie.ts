@@ -1,21 +1,19 @@
-import {
-  Capture,
-  Method,
-  MethodsListParams,
-  MollieApiError,
-  Payment,
-  PaymentCreateParams,
-  PaymentEmbed,
-} from '@mollie/api-client';
+import { CaptureResponse, SessionRequest, SessionResponse } from 'mollie-api-typescript/models';
+import { ClientDefaultError, ErrorResponse as MollieApiError } from 'mollie-api-typescript/models/errors';
 import { initMollieClient, initMollieClientForApplePaySession } from '../client/mollie.client';
 import CustomError from '../errors/custom.error';
 import { logger } from '../utils/logger.utils';
 import { toErrorLog } from '../utils/error.utils';
 import {
+  AllMethodsListParams,
   ApplePaySessionRequest,
   CreateCaptureParameters,
   CustomPayment,
+  MethodsListParams,
+  MollieMethod,
   MollieMethodList,
+  MolliePayment,
+  PaymentCreateParams,
 } from '../types/mollie.types';
 import { getApiKey } from '../utils/config.utils';
 import { MOLLIE_REQUEST_TIMEOUT_MS, MOLLIE_USER_AGENT } from '../utils/constant.utils';
@@ -30,16 +28,18 @@ const getMollieHeaders = () => ({
  * Creates a Mollie payment using the provided payment parameters.
  *
  * @param {PaymentCreateParams} paymentParams - The parameters for creating the payment.
- * @return {Promise<Payment>} A promise that resolves to the created Payment object.
+ * @return {Promise<MolliePayment>} A promise that resolves to the created Payment object.
  */
-export const createMolliePayment = async (paymentParams: PaymentCreateParams): Promise<Payment> => {
+export const createMolliePayment = async (paymentParams: PaymentCreateParams): Promise<MolliePayment> => {
   try {
-    return await initMollieClient().payments.create(paymentParams);
+    const { include, ...paymentRequest } = paymentParams;
+
+    return await initMollieClient().payments.create({ include, paymentRequest });
   } catch (error: unknown) {
     let errorMessage;
 
     if (error instanceof MollieApiError) {
-      errorMessage = `SCTM - createMolliePayment - error: ${error.message}, field: ${error.field}`;
+      errorMessage = `SCTM - createMolliePayment - error: ${error.detail}, field: ${error.field}`;
     } else {
       errorMessage = `SCTM - createMolliePayment - Failed to create payment with unknown errors`;
     }
@@ -56,25 +56,27 @@ export const createMolliePayment = async (paymentParams: PaymentCreateParams): P
  * Retrieves a Mollie payment by its ID.
  *
  * @param {string} paymentId - The ID of the payment to retrieve.
- * @return {Promise<Payment>} A promise that resolves to the retrieved Payment object.
+ * @return {Promise<MolliePayment>} A promise that resolves to the retrieved Payment object.
  */
-export const getPaymentById = async (paymentId: string): Promise<Payment> => {
-  return await initMollieClient().payments.get(paymentId, { embed: [PaymentEmbed.refunds, PaymentEmbed.chargebacks] });
+export const getPaymentById = async (paymentId: string): Promise<MolliePayment> => {
+  return await initMollieClient().payments.get({ paymentId });
 };
 
 /**
  * Retrieves a list of payment methods using the provided options.
  *
  * @param {MethodsListParams} options - The parameters for listing payment methods.
- * @return {Promise<Method[]>} A promise that resolves to the list of payment methods.
+ * @return {Promise<MollieMethod[]>} A promise that resolves to the list of payment methods.
  */
-export const listPaymentMethods = async (options: MethodsListParams): Promise<Method[]> => {
+export const listPaymentMethods = async (options: MethodsListParams): Promise<MollieMethod[]> => {
   try {
-    return await initMollieClient().methods.list(options);
+    const response = await initMollieClient().methods.list(options);
+
+    return response.embedded.methods;
   } catch (error: unknown) {
     let errorMessage;
     if (error instanceof MollieApiError) {
-      errorMessage = `SCTM - listPaymentMethods - error: ${error.message}, field: ${error.field}`;
+      errorMessage = `SCTM - listPaymentMethods - error: ${error.detail}, field: ${error.field}`;
     } else {
       errorMessage = `SCTM - listPaymentMethods - Failed to list payments with unknown errors`;
     }
@@ -87,21 +89,22 @@ export const listPaymentMethods = async (options: MethodsListParams): Promise<Me
   }
 };
 
+// Mollie answered a cancel with 202 and an empty body in the past, which is a success
+const isAcceptedWithoutBody = (error: unknown): boolean => {
+  return error instanceof ClientDefaultError && error.statusCode === 202;
+};
+
 export const cancelPayment = async (paymentId: string): Promise<void> => {
   try {
-    await initMollieClient().payments.cancel(paymentId);
+    await initMollieClient().payments.cancel({ paymentId });
   } catch (error: unknown) {
+    if (isAcceptedWithoutBody(error)) {
+      return;
+    }
+
     let errorMessage;
     if (error instanceof MollieApiError) {
-      errorMessage = `SCTM - cancelPayment - error: ${error.message}, field: ${error.field}`;
-    } else if (
-      // TODO: This is just a temporary fix while waiting Mollie to update the Client
-      // Currently this call returned with status code 202 and an empty response body
-      // While the Client expecting some resource there, that's why it failed and throw exception
-      error instanceof Error &&
-      error.message === 'Received unexpected response from the server with resource undefined'
-    ) {
-      return;
+      errorMessage = `SCTM - cancelPayment - error: ${error.detail}, field: ${error.field}`;
     } else {
       errorMessage = `SCTM - cancelPayment - Failed to cancel payments with unknown errors`;
     }
@@ -114,6 +117,9 @@ export const cancelPayment = async (paymentId: string): Promise<void> => {
   }
 };
 
+/**
+ * Creates a payment with a method that mollie-api-typescript does not list yet, by calling the Mollie API directly.
+ */
 export const createPaymentWithCustomMethod = async (paymentParams: PaymentCreateParams): Promise<CustomPayment> => {
   let errorMessage;
 
@@ -143,7 +149,12 @@ export const createPaymentWithCustomMethod = async (paymentParams: PaymentCreate
       throw new CustomError(400, errorMessage);
     }
 
-    return data;
+    return {
+      id: data.id,
+      createdAt: data.createdAt,
+      method: data.method,
+      links: data._links,
+    };
   } catch (error: unknown) {
     if (!errorMessage) {
       errorMessage = 'SCTM - createPaymentWithCustomMethod - Failed to create a payment with unknown errors';
@@ -156,42 +167,22 @@ export const createPaymentWithCustomMethod = async (paymentParams: PaymentCreate
   }
 };
 
-export const getAllPaymentMethods = async (options: MethodsListParams): Promise<MollieMethodList> => {
-  let errorMessage;
-  let status;
-
+export const getAllPaymentMethods = async (options: AllMethodsListParams): Promise<MollieMethodList> => {
   try {
-    const queryParams = new URLSearchParams(options as any).toString();
-    const url = `https://api.mollie.com/v2/methods/all?${queryParams}`;
+    const { count, embedded } = await initMollieClient().methods.all(options);
 
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: getMollieHeaders(),
-      signal: AbortSignal.timeout(MOLLIE_REQUEST_TIMEOUT_MS),
-    });
-    status = response.status;
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      errorMessage = `SCTM - getAllPaymentMethods - error: ${data?.detail ?? response.statusText}`;
-      logger.error(errorMessage, {
-        status,
-        title: data?.title,
-      });
-
-      throw new CustomError(400, errorMessage);
-    }
-
-    return data;
+    return { count, _embedded: { methods: embedded.methods } };
   } catch (error: unknown) {
-    if (!errorMessage) {
+    let errorMessage;
+    if (error instanceof MollieApiError) {
+      errorMessage = `SCTM - getAllPaymentMethods - error: ${error.detail}`;
+    } else {
       errorMessage = 'SCTM - getAllPaymentMethods - Failed to get all payment methods with unknown errors';
-      logger.error(errorMessage, {
-        status,
-        error: toErrorLog(error),
-      });
     }
+
+    logger.error(errorMessage, {
+      error: toErrorLog(error),
+    });
 
     throw new CustomError(400, errorMessage);
   }
@@ -199,11 +190,11 @@ export const getAllPaymentMethods = async (options: MethodsListParams): Promise<
 
 export const getApplePaySession = async (options: ApplePaySessionRequest) => {
   try {
-    return await initMollieClientForApplePaySession().applePay.requestPaymentSession(options);
+    return await initMollieClientForApplePaySession().wallets.requestApplePaySession({ requestBody: options });
   } catch (error: unknown) {
     let errorMessage;
     if (error instanceof MollieApiError) {
-      errorMessage = `SCTM - getApplePaySession - error: ${error.message}, field: ${error.field}`;
+      errorMessage = `SCTM - getApplePaySession - error: ${error.detail}, field: ${error.field}`;
     } else {
       errorMessage = `SCTM - getApplePaySession - Failed to get ApplePay session with unknown errors`;
     }
@@ -215,13 +206,16 @@ export const getApplePaySession = async (options: ApplePaySessionRequest) => {
   }
 };
 
-export const createCapturePayment = async (options: CreateCaptureParameters): Promise<Capture | CustomError> => {
+export const createCapturePayment = async ({
+  paymentId,
+  ...entityCapture
+}: CreateCaptureParameters): Promise<CaptureResponse | CustomError> => {
   try {
-    return await initMollieClient().paymentCaptures.create(options);
+    return await initMollieClient().captures.create({ paymentId, entityCapture });
   } catch (error: unknown) {
     let errorMessage;
     if (error instanceof MollieApiError) {
-      errorMessage = `SCTM - createCapturePayment - error: ${error.message}, field: ${error.field}`;
+      errorMessage = `SCTM - createCapturePayment - error: ${error.detail}, field: ${error.field}`;
     } else {
       errorMessage = `SCTM - createCapturePayment - Failed to create capture payment with unknown errors`;
     }
@@ -235,7 +229,7 @@ export const createCapturePayment = async (options: CreateCaptureParameters): Pr
 
 export const releaseAuthorizationPayment = async (molliePaymentId: string): Promise<void> => {
   try {
-    await initMollieClient().payments.releaseAuthorization(molliePaymentId);
+    await initMollieClient().payments.releaseAuthorization({ paymentId: molliePaymentId });
 
     logger.debug(
       `SCTM - releaseAuthorizationPayment - Authorization payment released successfully for payment ${molliePaymentId}`,
@@ -244,9 +238,45 @@ export const releaseAuthorizationPayment = async (molliePaymentId: string): Prom
     let errorMessage;
 
     if (error instanceof MollieApiError) {
-      errorMessage = `SCTM - releaseAuthorizationPayment - error: ${error.message}`;
+      errorMessage = `SCTM - releaseAuthorizationPayment - error: ${error.detail}`;
     } else {
       errorMessage = `SCTM - releaseAuthorizationPayment - Failed to release authorization payment with unknown errors`;
+    }
+
+    logger.error(errorMessage, {
+      error: toErrorLog(error),
+    });
+    throw new CustomError(400, errorMessage);
+  }
+};
+
+export const createMollieSession = async (sessionRequest: SessionRequest): Promise<SessionResponse> => {
+  try {
+    return await initMollieClient().checkoutSessions.create({ sessionRequest });
+  } catch (error: unknown) {
+    let errorMessage;
+    if (error instanceof MollieApiError) {
+      errorMessage = `SCTM - createMollieSession - error: ${error.detail}, field: ${error.field}`;
+    } else {
+      errorMessage = `SCTM - createMollieSession - Failed to create Mollie session with unknown errors`;
+    }
+
+    logger.error(errorMessage, {
+      error: toErrorLog(error),
+    });
+    throw new CustomError(400, errorMessage);
+  }
+};
+
+export const getMollieSession = async (sessionId: string): Promise<SessionResponse> => {
+  try {
+    return await initMollieClient().checkoutSessions.get({ sessionId });
+  } catch (error: unknown) {
+    let errorMessage;
+    if (error instanceof MollieApiError) {
+      errorMessage = `SCTM - getMollieSession - error: ${error.detail}`;
+    } else {
+      errorMessage = `SCTM - getMollieSession - Failed to get Mollie session with unknown errors`;
     }
 
     logger.error(errorMessage, {
