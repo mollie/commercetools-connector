@@ -12,7 +12,7 @@ import {
 import { expect, describe, it, test, jest } from '@jest/globals';
 import { logger } from '../../src/utils/logger.utils';
 import CustomError from '../../src/errors/custom.error';
-import { Amount } from '@mollie/api-client/dist/types/data/global';
+import { Amount } from '../../src/types/mollie.types';
 
 describe('Test mollie.utils.ts', () => {
   describe('convertCTToMollieAmountValue', () => {

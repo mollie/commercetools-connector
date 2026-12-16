@@ -7,18 +7,21 @@ import {
   listPaymentMethods,
   getApplePaySession,
   releaseAuthorizationPayment,
+  getAllPaymentMethods,
 } from '../../src/mollie/payment.mollie';
-import { MollieApiError, PaymentCreateParams } from '@mollie/api-client';
+import { Locale, MethodInclude, MollieApiError, PaymentCreateParams } from '@mollie/api-client';
 import { logger } from '../../src/utils/logger.utils';
 import CustomError from '../../src/errors/custom.error';
-import { MOLLIE_VERSION_STRINGS } from '../../src/utils/constant.utils';
+import { MOLLIE_AGENT_INFO, MOLLIE_REQUEST_TIMEOUT_MS, VERSION_STRING } from '../../src/utils/constant.utils';
 import { getApiKey } from '../../src/utils/config.utils';
-import fetch from 'node-fetch';
+
+const USER_AGENT = `${VERSION_STRING} ${MOLLIE_AGENT_INFO}`;
 
 const mockPaymentsCreate = jest.fn();
 const mockPaymentsGet = jest.fn();
 const mockPaymentsList = jest.fn();
 const mockPaymentCancel = jest.fn();
+const mockPaymentReleaseAuthorization = jest.fn();
 const mockRequestPaymentSession = jest.fn();
 
 jest.mock('../../src/client/mollie.client', () => ({
@@ -27,6 +30,7 @@ jest.mock('../../src/client/mollie.client', () => ({
       create: mockPaymentsCreate,
       get: mockPaymentsGet,
       cancel: mockPaymentCancel,
+      releaseAuthorization: mockPaymentReleaseAuthorization,
     },
     methods: {
       list: mockPaymentsList,
@@ -39,8 +43,7 @@ jest.mock('../../src/client/mollie.client', () => ({
   })),
 }));
 
-// @ts-expect-error: Mock fetch globally
-fetch = jest.fn() as jest.Mock;
+global.fetch = jest.fn() as unknown as typeof fetch;
 
 describe('createMolliePayment', () => {
   afterEach(() => {
@@ -84,7 +87,7 @@ describe('createMolliePayment', () => {
       expect(mockPaymentsCreate).toHaveBeenCalledWith(paymentParams);
       expect(logger.error).toHaveBeenCalledTimes(1);
       expect(logger.error).toHaveBeenCalledWith(`SCTM - createMolliePayment - error: Bad request, field: Test`, {
-        error: new MollieApiError('Bad request', { statusCode: 400, field: 'Test' }),
+        error: { message: 'Bad request', statusCode: 400, field: 'Test' },
       });
     }
   });
@@ -112,7 +115,7 @@ describe('createMolliePayment', () => {
       expect(logger.error).toHaveBeenCalledWith(
         'SCTM - createMolliePayment - Failed to create payment with unknown errors',
         {
-          error: new Error('Unknown error'),
+          error: { message: 'Unknown error' },
         },
       );
     }
@@ -137,7 +140,7 @@ describe('createPaymentWithCustomMethod', () => {
     const headers = {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${getApiKey()}`,
-      versionStrings: MOLLIE_VERSION_STRINGS,
+      'User-Agent': USER_AGENT,
     };
 
     (fetch as unknown as jest.Mock).mockImplementation(async () =>
@@ -159,6 +162,7 @@ describe('createPaymentWithCustomMethod', () => {
       method: 'POST',
       headers,
       body: JSON.stringify(paymentParams),
+      signal: expect.any(AbortSignal),
     });
   });
 
@@ -175,7 +179,7 @@ describe('createPaymentWithCustomMethod', () => {
     const headers = {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${getApiKey()}`,
-      versionStrings: MOLLIE_VERSION_STRINGS,
+      'User-Agent': USER_AGENT,
     };
 
     const response = {
@@ -211,15 +215,11 @@ describe('createPaymentWithCustomMethod', () => {
         method: 'POST',
         headers,
         body: JSON.stringify(paymentParams),
+        signal: expect.any(AbortSignal),
       });
 
       expect(logger.error).toHaveBeenCalledTimes(1);
-      expect(logger.error).toHaveBeenCalledWith(errorMessage, {
-        response: {
-          detail: 'Something went wrong',
-          field: 'amount',
-        },
-      });
+      expect(logger.error).toHaveBeenCalledWith(errorMessage, { field: 'amount' });
 
       expect(error).toBeInstanceOf(CustomError);
       expect((error as CustomError).statusCode).toBe(400);
@@ -240,7 +240,7 @@ describe('createPaymentWithCustomMethod', () => {
     const headers = {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${getApiKey()}`,
-      versionStrings: MOLLIE_VERSION_STRINGS,
+      'User-Agent': USER_AGENT,
     };
 
     const response = {
@@ -272,10 +272,12 @@ describe('createPaymentWithCustomMethod', () => {
         method: 'POST',
         headers,
         body: JSON.stringify(paymentParams),
+        signal: expect.any(AbortSignal),
       });
 
       expect(logger.error).toHaveBeenCalledTimes(1);
-      expect(logger.error).toHaveBeenCalledWith(errorMessage, { response: response });
+      expect(logger.error).toHaveBeenCalledWith(errorMessage, { title: 'mollie', field: 'amount' });
+      expect(JSON.stringify((logger.error as jest.Mock).mock.calls)).not.toContain(response.extra);
 
       expect(error).toBeInstanceOf(CustomError);
       expect((error as CustomError).statusCode).toBe(400);
@@ -296,7 +298,7 @@ describe('createPaymentWithCustomMethod', () => {
     const headers = {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${getApiKey()}`,
-      versionStrings: MOLLIE_VERSION_STRINGS,
+      'User-Agent': USER_AGENT,
     };
 
     const errorMessage = 'SCTM - createPaymentWithCustomMethod - Failed to create a payment with unknown errors';
@@ -315,14 +317,218 @@ describe('createPaymentWithCustomMethod', () => {
         method: 'POST',
         headers,
         body: JSON.stringify(paymentParams),
+        signal: expect.any(AbortSignal),
       });
 
       expect(logger.error).toHaveBeenCalledTimes(1);
-      expect(logger.error).toHaveBeenCalledWith(errorMessage, { error: generalError });
+      expect(logger.error).toHaveBeenCalledWith(errorMessage, { error: { message: generalError.message } });
 
       expect(error).toBeInstanceOf(CustomError);
       expect((error as CustomError).statusCode).toBe(400);
       expect((error as CustomError).message).toBe(errorMessage);
+    }
+  });
+
+  it('should throw a general error when Mollie returns a non-JSON error body', async () => {
+    const paymentParams: PaymentCreateParams = {
+      amount: {
+        value: '10.00',
+        currency: 'EUR',
+      },
+      description: 'Test payment',
+    };
+
+    const errorMessage = 'SCTM - createPaymentWithCustomMethod - Failed to create a payment with unknown errors';
+
+    (fetch as unknown as jest.Mock).mockImplementation(async () =>
+      Promise.resolve({
+        json: () => Promise.reject(new SyntaxError('Unexpected token < in JSON at position 0')),
+        ok: false,
+        status: 502,
+      }),
+    );
+
+    const error = await createPaymentWithCustomMethod(paymentParams).catch((e: unknown) => e);
+
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(error).toBeInstanceOf(CustomError);
+    expect((error as CustomError).statusCode).toBe(400);
+    expect((error as CustomError).message).toBe(errorMessage);
+  });
+
+  it('should abort the request after the Mollie request timeout and throw a general error', async () => {
+    const paymentParams: PaymentCreateParams = {
+      amount: {
+        value: '10.00',
+        currency: 'EUR',
+      },
+      description: 'Test payment',
+    };
+    const errorMessage = 'SCTM - createPaymentWithCustomMethod - Failed to create a payment with unknown errors';
+    const timeoutSpy = jest.spyOn(AbortSignal, 'timeout');
+
+    (fetch as unknown as jest.Mock).mockImplementation(async () => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    });
+
+    try {
+      const error = await createPaymentWithCustomMethod(paymentParams).catch((e: unknown) => e);
+
+      expect(timeoutSpy).toHaveBeenCalledWith(MOLLIE_REQUEST_TIMEOUT_MS);
+      expect(fetch).toHaveBeenCalledWith(
+        'https://api.mollie.com/v2/payments',
+        expect.objectContaining({ signal: timeoutSpy.mock.results[0].value }),
+      );
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(error).toBeInstanceOf(CustomError);
+      expect((error as CustomError).message).toBe(errorMessage);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+  });
+});
+
+describe('getAllPaymentMethods', () => {
+  const options = { locale: Locale.en_US, include: MethodInclude.pricing };
+  const methodsEndpoint = 'https://api.mollie.com/v2/methods/all?locale=en_US&include=pricing';
+  const unknownErrorMessage = 'SCTM - getAllPaymentMethods - Failed to get all payment methods with unknown errors';
+  const mollieMethodsResponse = { count: 1, _embedded: { methods: [{ resource: 'method', id: 'ideal' }] } };
+
+  const mockMollieResponse = (status: number, body: unknown, statusText = '') =>
+    (fetch as unknown as jest.Mock).mockImplementation(async () =>
+      Promise.resolve({
+        json: () => Promise.resolve(body),
+        ok: status >= 200 && status < 300,
+        status,
+        statusText,
+      }),
+    );
+
+  afterEach(() => {
+    jest.clearAllMocks(); // Clear all mocks after each test
+  });
+
+  it('should return the Mollie response and send the connector version as User-Agent', async () => {
+    mockMollieResponse(200, mollieMethodsResponse);
+
+    const result = await getAllPaymentMethods(options);
+
+    expect(result).toEqual(mollieMethodsResponse);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(methodsEndpoint, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${getApiKey()}`,
+        'User-Agent': USER_AGENT,
+      },
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('should read the API key per request', async () => {
+    const originalEnv = process.env;
+    process.env = { ...originalEnv, MOLLIE_API_TEST_KEY: 'test_rotated_key', MOLLIE_API_LIVE_KEY: 'live_rotated_key' };
+    mockMollieResponse(200, mollieMethodsResponse);
+
+    try {
+      const expectedAuthorization = `Bearer ${getApiKey()}`;
+
+      await getAllPaymentMethods(options);
+
+      expect(fetch).toHaveBeenCalledWith(
+        methodsEndpoint,
+        expect.objectContaining({ headers: expect.objectContaining({ Authorization: expectedAuthorization }) }),
+      );
+    } finally {
+      process.env = originalEnv;
+    }
+  });
+
+  it('should throw a CustomError with the Mollie detail when Mollie returns an error status', async () => {
+    const mollieError = {
+      status: 401,
+      title: 'Unauthorized Request',
+      detail: 'Missing authentication, or failed to authenticate',
+      _links: { documentation: { href: 'https://docs.mollie.com/overview/authentication', type: 'text/html' } },
+    };
+    const errorMessage = `SCTM - getAllPaymentMethods - error: ${mollieError.detail}`;
+    mockMollieResponse(401, mollieError);
+
+    const error = await getAllPaymentMethods(options).catch((e: unknown) => e);
+
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith(errorMessage, { status: 401, title: 'Unauthorized Request' });
+    expect(JSON.stringify((logger.error as jest.Mock).mock.calls)).not.toContain('docs.mollie.com');
+    expect(error).toBeInstanceOf(CustomError);
+    expect((error as CustomError).statusCode).toBe(400);
+    expect((error as CustomError).message).toBe(errorMessage);
+  });
+
+  it('should fall back to the HTTP status text when the Mollie error has no detail', async () => {
+    const errorMessage = 'SCTM - getAllPaymentMethods - error: Unauthorized';
+    mockMollieResponse(401, { status: 401, title: 'Unauthorized Request' }, 'Unauthorized');
+
+    const error = await getAllPaymentMethods(options).catch((e: unknown) => e);
+
+    expect(logger.error).toHaveBeenCalledWith(errorMessage, { status: 401, title: 'Unauthorized Request' });
+    expect(error).toBeInstanceOf(CustomError);
+    expect((error as CustomError).message).toBe(errorMessage);
+  });
+
+  it('should throw a general error when the request fails on the network', async () => {
+    const networkError = new Error('getaddrinfo ENOTFOUND api.mollie.com');
+    (fetch as unknown as jest.Mock).mockImplementation(async () => {
+      throw networkError;
+    });
+
+    const error = await getAllPaymentMethods(options).catch((e: unknown) => e);
+
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith(unknownErrorMessage, { error: { message: networkError.message } });
+    expect(error).toBeInstanceOf(CustomError);
+    expect((error as CustomError).statusCode).toBe(400);
+    expect((error as CustomError).message).toBe(unknownErrorMessage);
+  });
+
+  it('should throw a general error when Mollie returns a non-JSON error body', async () => {
+    (fetch as unknown as jest.Mock).mockImplementation(async () =>
+      Promise.resolve({
+        json: () => Promise.reject(new SyntaxError('Unexpected token < in JSON at position 0')),
+        ok: false,
+        status: 502,
+      }),
+    );
+
+    const error = await getAllPaymentMethods(options).catch((e: unknown) => e);
+
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith(unknownErrorMessage, expect.objectContaining({ status: 502 }));
+    expect(error).toBeInstanceOf(CustomError);
+    expect((error as CustomError).statusCode).toBe(400);
+    expect((error as CustomError).message).toBe(unknownErrorMessage);
+  });
+
+  it('should abort the request after the Mollie request timeout and throw a general error', async () => {
+    const timeoutSpy = jest.spyOn(AbortSignal, 'timeout');
+
+    (fetch as unknown as jest.Mock).mockImplementation(async () => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    });
+
+    try {
+      const error = await getAllPaymentMethods(options).catch((e: unknown) => e);
+
+      expect(timeoutSpy).toHaveBeenCalledWith(MOLLIE_REQUEST_TIMEOUT_MS);
+      expect(fetch).toHaveBeenCalledWith(
+        methodsEndpoint,
+        expect.objectContaining({ signal: timeoutSpy.mock.results[0].value }),
+      );
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(error).toBeInstanceOf(CustomError);
+      expect((error as CustomError).message).toBe(unknownErrorMessage);
+    } finally {
+      timeoutSpy.mockRestore();
     }
   });
 });
@@ -381,7 +587,7 @@ describe('listPaymentMethods', () => {
       expect(mockPaymentsList).toHaveBeenCalledWith(mockOption);
       expect(logger.error).toHaveBeenCalledTimes(1);
       expect(logger.error).toHaveBeenCalledWith('SCTM - listPaymentMethods - error: Bad request, field: Test', {
-        error: new MollieApiError('Bad request', { statusCode: 400, field: 'Test' }),
+        error: { message: 'Bad request', statusCode: 400, field: 'Test' },
       });
     }
   });
@@ -410,7 +616,7 @@ describe('listPaymentMethods', () => {
       expect(logger.error).toHaveBeenCalledWith(
         'SCTM - listPaymentMethods - Failed to list payments with unknown errors',
         {
-          error: new Error('Unknown error'),
+          error: { message: 'Unknown error' },
         },
       );
     }
@@ -443,7 +649,7 @@ describe('cancelPayment', () => {
       expect(error).toBeInstanceOf(CustomError);
       expect(logger.error).toBeCalledTimes(1);
       expect(logger.error).toBeCalledWith(`SCTM - cancelPayment - error: ${errorMessage}, field: paymentId`, {
-        error: mollieApiError,
+        error: { message: errorMessage, field: 'paymentId' },
       });
     }
   });
@@ -461,7 +667,7 @@ describe('cancelPayment', () => {
       expect(error).toBeInstanceOf(CustomError);
       expect(logger.error).toBeCalledTimes(1);
       expect(logger.error).toBeCalledWith('SCTM - cancelPayment - Failed to cancel payments with unknown errors', {
-        error: unexpectedError,
+        error: { message: unexpectedError.message, statusCode: 400 },
       });
     }
   });
@@ -515,7 +721,7 @@ describe('getApplePaySession', () => {
       expect(error).toBeInstanceOf(CustomError);
       expect(logger.error).toBeCalledTimes(1);
       expect(logger.error).toBeCalledWith(`SCTM - getApplePaySession - error: ${errorMessage}, field: validationUrl`, {
-        error: mollieApiError,
+        error: { message: errorMessage, field: 'validationUrl' },
       });
     }
   });
@@ -538,7 +744,7 @@ describe('getApplePaySession', () => {
       expect(logger.error).toBeCalledWith(
         'SCTM - getApplePaySession - Failed to get ApplePay session with unknown errors',
         {
-          error: unexpectedError,
+          error: { message: unexpectedError.message, statusCode: 400 },
         },
       );
     }
@@ -546,116 +752,61 @@ describe('getApplePaySession', () => {
 });
 
 describe('releaseAuthorizationPayment', () => {
+  const molliePaymentId = 'tr_test';
+
   afterEach(() => {
     jest.clearAllMocks(); // Clear all mocks after each test
   });
 
-  it('should call release authorized payment with molliePaymentId', async () => {
-    const molliePaymentId = 'tr_test';
-
-    const createPaymentEndpoint = `https://api.mollie.com/v2/payments/${molliePaymentId}/release-authorization`;
-    const headers = {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${getApiKey()}`,
-      versionStrings: MOLLIE_VERSION_STRINGS,
-    };
-
-    (fetch as unknown as jest.Mock).mockImplementation(async () =>
-      Promise.resolve({
-        json: () => Promise.resolve({ data: [] }),
-        headers: new Headers(),
-        ok: true,
-        redirected: false,
-        status: 202,
-      }),
-    );
+  it('should release the authorization through the Mollie client', async () => {
+    (mockPaymentReleaseAuthorization as jest.Mock).mockImplementation(async () => true);
 
     await releaseAuthorizationPayment(molliePaymentId);
 
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch).toHaveBeenCalledWith(createPaymentEndpoint, {
-      method: 'POST',
-      headers,
-    });
+    expect(mockPaymentReleaseAuthorization).toHaveBeenCalledTimes(1);
+    expect(mockPaymentReleaseAuthorization).toHaveBeenCalledWith(molliePaymentId);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(logger.debug).toHaveBeenCalledWith(
+      `SCTM - releaseAuthorizationPayment - Authorization payment released successfully for payment ${molliePaymentId}`,
+    );
   });
 
-  it('should throw error when calling release authorized payment with molliePaymentId', async () => {
-    const molliePaymentId = 'tr_test';
+  it('should throw a CustomError with the Mollie message when Mollie rejects the release', async () => {
+    const mollieMessage = 'The pre-authorized payment has already been reversed';
+    const errorMessage = `SCTM - releaseAuthorizationPayment - error: ${mollieMessage}`;
 
-    const createPaymentEndpoint = `https://api.mollie.com/v2/payments/${molliePaymentId}/release-authorization`;
-    const headers = {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${getApiKey()}`,
-      versionStrings: MOLLIE_VERSION_STRINGS,
-    };
-
-    const errorMessage =
-      'SCTM - releaseAuthorizationPayment - error: The pre-authorized payment has already been reversed';
-
-    (fetch as unknown as jest.Mock).mockImplementation(async () => {
-      throw new MollieApiError('The pre-authorized payment has already been reversed', {
-        field: '',
-        statusCode: 400,
-      });
+    (mockPaymentReleaseAuthorization as jest.Mock).mockImplementation(async () => {
+      throw new MollieApiError(mollieMessage, { field: '', statusCode: 400 });
     });
 
-    try {
-      await releaseAuthorizationPayment(molliePaymentId);
-    } catch (error: unknown) {
-      expect(fetch).toHaveBeenCalledTimes(1);
-      expect(fetch).toHaveBeenCalledWith(createPaymentEndpoint, {
-        method: 'POST',
-        headers,
-      });
+    const error = await releaseAuthorizationPayment(molliePaymentId).catch((e: unknown) => e);
 
-      expect(logger.error).toHaveBeenCalledTimes(1);
-      expect(logger.error).toHaveBeenCalledWith(errorMessage, {
-        error: new MollieApiError('The pre-authorized payment has already been reversed', {
-          field: '',
-          statusCode: 400,
-        }),
-      });
-
-      expect(error).toBeInstanceOf(CustomError);
-      expect((error as CustomError).statusCode).toBe(400);
-      expect((error as CustomError).message).toBe(errorMessage);
-    }
+    expect(mockPaymentReleaseAuthorization).toHaveBeenCalledWith(molliePaymentId);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith(errorMessage, {
+      error: { message: mollieMessage, field: '', statusCode: 400 },
+    });
+    expect(error).toBeInstanceOf(CustomError);
+    expect((error as CustomError).statusCode).toBe(400);
+    expect((error as CustomError).message).toBe(errorMessage);
   });
 
-  it('should throw a general error when an exception is thrown somewhere in the process', async () => {
-    const molliePaymentId = 'tr_test';
-
-    const createPaymentEndpoint = `https://api.mollie.com/v2/payments/${molliePaymentId}/release-authorization`;
-    const headers = {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${getApiKey()}`,
-      versionStrings: MOLLIE_VERSION_STRINGS,
-    };
-
+  it('should throw a general error when an unknown exception is thrown', async () => {
     const errorMessage =
       'SCTM - releaseAuthorizationPayment - Failed to release authorization payment with unknown errors';
-
     const generalError = new Error('General error');
 
-    (fetch as unknown as jest.Mock).mockImplementation(async () => {
+    (mockPaymentReleaseAuthorization as jest.Mock).mockImplementation(async () => {
       throw generalError;
     });
 
-    try {
-      await releaseAuthorizationPayment(molliePaymentId);
-    } catch (error: any) {
-      expect(fetch).toHaveBeenCalledTimes(1);
-      expect(fetch).toHaveBeenCalledWith(createPaymentEndpoint, {
-        method: 'POST',
-        headers,
-      });
+    const error = await releaseAuthorizationPayment(molliePaymentId).catch((e: unknown) => e);
 
-      expect(logger.error).toHaveBeenCalledTimes(1);
-      expect(logger.error).toHaveBeenCalledWith(errorMessage, { error: generalError });
-
-      expect(error).toBeInstanceOf(CustomError);
-      expect((error as CustomError).statusCode).toBe(400);
-      expect((error as CustomError).message).toBe(errorMessage);
-    }
+    expect(mockPaymentReleaseAuthorization).toHaveBeenCalledWith(molliePaymentId);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith(errorMessage, { error: { message: generalError.message } });
+    expect(error).toBeInstanceOf(CustomError);
+    expect((error as CustomError).statusCode).toBe(400);
+    expect((error as CustomError).message).toBe(errorMessage);
   });
 });

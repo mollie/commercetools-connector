@@ -1,0 +1,7 @@
+node_modules
+dist
+coverage
+junit-report.xml
+.env*
+!.env.example
+.git

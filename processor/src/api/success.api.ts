@@ -1,4 +1,4 @@
-import { UpdateAction } from '@commercetools/sdk-client-v2';
+import { UpdateAction } from '@commercetools/platform-sdk';
 import { Response } from 'express';
 import { ResponseInterfaceSuccess } from '../interfaces/response.interface';
 

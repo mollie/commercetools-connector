@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, jest } from '@jest/globals';
 import { getPaymentByMolliePaymentId, updatePayment } from '../../src/commercetools/payment.commercetools';
-import { Payment } from '@commercetools/platform-sdk';
+import { Payment, PaymentUpdateAction } from '@commercetools/platform-sdk';
 import { createApiRoot } from '../../src/client/create.client';
 import { logger } from '../../src/utils/logger.utils';
 import CustomError from '../../src/errors/custom.error';
-import { PaymentUpdateAction } from '@commercetools/platform-sdk/dist/declarations/src/generated/models/payment';
 
 const CTPayment: Payment = {
   id: '5c8b0375-305a-4f19-ae8e-07806b101999',
@@ -195,7 +194,7 @@ describe('Test payment.commercetools', () => {
       expect(error).toBeInstanceOf(CustomError);
       expect(error.message).toBe('Error');
       expect(logger.error).toHaveBeenCalledTimes(1);
-      expect(logger.error).toHaveBeenCalledWith('Error in updatePayment', new Error('Error'));
+      expect(logger.error).toHaveBeenCalledWith('Error in updatePayment', { message: 'Error' });
     }
   });
 });

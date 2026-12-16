@@ -1,4 +1,14 @@
-import { PaymentData } from '@mollie/api-client/dist/types/data/payments/data';
+import { Method, MollieClient, Payment } from '@mollie/api-client';
+
+// Not exported at the package root of @mollie/api-client 4.6
+export type Amount = Payment['amount'];
+export type CreateCaptureParameters = Parameters<MollieClient['paymentCaptures']['create']>[0];
+
+// Raw response of GET /v2/methods/all
+export type MollieMethodList = {
+  count: number;
+  _embedded: { methods: Method[] };
+};
 
 export type ParsedMethodsRequestType = {
   locale?: string;
@@ -18,11 +28,12 @@ export enum CustomPaymentMethod {
   blik = 'blik',
 }
 
-export type CustomPayment = Readonly<
-  Omit<PaymentData, 'method'> & {
-    method: CustomPaymentMethod;
-  }
->;
+export type CustomPayment = Readonly<{
+  id: string;
+  createdAt: string;
+  method: CustomPaymentMethod;
+  _links?: { checkout?: { href: string } };
+}>;
 
 export enum SupportedPaymentMethods {
   ideal = 'ideal',
