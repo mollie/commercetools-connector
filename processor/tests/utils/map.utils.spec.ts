@@ -69,6 +69,27 @@ describe('Test map.utils.ts', () => {
 });
 
 describe('createMollieCreatePaymentParams', () => {
+  it('should remove the Express sessionRef from regular payment metadata and keep the other keys', () => {
+    const CTPayment = {
+      id: '5c8b0375-305a-4f19-ae8e-07806b101999',
+      amountPlanned: { type: 'centPrecision', currencyCode: 'EUR', centAmount: 1, fractionDigits: 2 },
+      paymentMethodInfo: { method: 'creditcard' },
+      custom: {
+        fields: {
+          sctm_create_payment_request: JSON.stringify({
+            metadata: { orderNumber: '42', ctPaymentId: 'other-payment', sessionRef: 'forged' },
+          }),
+        },
+      },
+    } as unknown as Payment;
+
+    const params = createMollieCreatePaymentParams(CTPayment, 'https://example.com/processor', 0, {
+      id: 'cart-test-id',
+    } as Cart);
+
+    expect(params.metadata).toEqual({ orderNumber: '42', ctPaymentId: 'other-payment' });
+  });
+
   it('should able to create a mollie payment params from CommerceTools payment object for with method as creditcard', async () => {
     const cart = {
       id: 'cart-test-id',

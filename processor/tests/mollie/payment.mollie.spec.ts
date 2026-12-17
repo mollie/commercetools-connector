@@ -11,6 +11,7 @@ import {
   createCapturePayment,
   createMollieSession,
   getMollieSession,
+  getPaymentLineReferences,
 } from '../../src/mollie/payment.mollie';
 import { Locale, SessionRequest } from 'mollie-api-typescript/models';
 import { ClientDefaultError, ErrorResponse } from 'mollie-api-typescript/models/errors';
@@ -435,6 +436,60 @@ describe('createPaymentWithCustomMethod', () => {
     } finally {
       timeoutSpy.mockRestore();
     }
+  });
+});
+
+describe('getPaymentLineReferences', () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('should read type and reference of the raw payment lines', async () => {
+    (fetch as unknown as jest.Mock).mockImplementation(async () =>
+      Promise.resolve({
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            id: 'tr_123',
+            lines: [
+              { type: 'physical', description: 'Item', reference: 'sku-1' },
+              { type: 'shipping_fee', description: 'Standard', reference: 'key:standard' },
+            ],
+          }),
+      }),
+    );
+
+    const lines = await getPaymentLineReferences('tr_123');
+
+    expect(lines).toEqual([
+      { type: 'physical', reference: 'sku-1' },
+      { type: 'shipping_fee', reference: 'key:standard' },
+    ]);
+    expect(fetch).toHaveBeenCalledWith('https://api.mollie.com/v2/payments/tr_123', {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${getApiKey()}`,
+        'User-Agent': USER_AGENT,
+      },
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('should return an empty list when the payment has no lines', async () => {
+    (fetch as unknown as jest.Mock).mockImplementation(async () =>
+      Promise.resolve({ status: 200, json: () => Promise.resolve({ id: 'tr_123' }) }),
+    );
+
+    await expect(getPaymentLineReferences('tr_123')).resolves.toEqual([]);
+  });
+
+  it('should throw when the payment cannot be read', async () => {
+    (fetch as unknown as jest.Mock).mockImplementation(async () =>
+      Promise.resolve({ status: 404, json: () => Promise.resolve({}) }),
+    );
+
+    await expect(getPaymentLineReferences('tr_123')).rejects.toThrow(CustomError);
   });
 });
 

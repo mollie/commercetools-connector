@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## v2.2.0
+
+Added
+
+- Express checkout with Mollie sessions: session creation via `sctm_express_session_request`, webhook matching through session metadata, write back of customer data and shipping method to the cart
+- Payment custom fields `sctm_express_session_request` and `sctm_express_session_response`, added to the payment custom type on deploy
+- Dynamic shipping options endpoint `POST /express/shipping-options`, based on the shipping methods matching the cart and the wallet country
+- Express sessions require a cart with shipping mode `Single`; carts with shipping mode `Multiple` are rejected with 400
+- Express does not support addresses on state level: the wallet region is written to `region`, never to `state`, so zones and tax rates with a state do not apply
+- Express requires prices including tax, a tax rate for every shipping country in all tax categories of the cart and no cart discounts on shipping costs
+- The shipping callback offers only shipping methods whose tax rate includes tax
+- Express uses its own payment on the cart; the connector builds the session lines and `amountPlanned` from the cart, without the Mollie surcharge line item
+- A session request for an unchanged cart returns the stored session for up to 30 minutes, as long as no payment was made with it
+
+Changed
+
+- The metadata key `sessionRef` is reserved for Express sessions and removed from the metadata of regular payments
+- The webhook matches payments by transaction `interactionId` first and uses the Express metadata only for payments without a match
+- The webhook flags a payment that is paid after another payment of the same cart as `expressDuplicatePayment`
+- A canceled payment keeps the Mollie surcharge line item when another payment of the cart has an open or paid charge with surcharge
+
 ## v2.1.0
 
 Added

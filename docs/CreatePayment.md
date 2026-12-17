@@ -21,6 +21,8 @@ There should be only one transaction with type Charge and state Initial in your 
 
 And also, the targeted Payment object should not have any transactions with type Charge and state is Pending or Success.
 
+Create a new Payment object on the cart for every payment attempt. The same Payment object accepts a new attempt only once the previous Charge is `Failure`, which can take until Mollie expires the payment. A payment that is paid after another payment of the cart is flagged `expressDuplicatePayment` (see [Express checkout](./ExpressCheckout.md)).
+
 
 <br />
 

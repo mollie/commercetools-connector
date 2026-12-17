@@ -4,7 +4,7 @@ import { toErrorLog } from '../utils/error.utils';
 import CustomError from '../errors/custom.error';
 import { createApiRoot } from '../client/create.client';
 
-export const getPaymentByMolliePaymentId = async (molliePaymentId: string): Promise<Payment> => {
+export const findPaymentsByMolliePaymentId = async (molliePaymentId: string): Promise<Payment[]> => {
   const payments = await createApiRoot()
     .payments()
     .get({
@@ -14,7 +14,10 @@ export const getPaymentByMolliePaymentId = async (molliePaymentId: string): Prom
     })
     .execute();
 
-  const results = payments.body.results;
+  return payments.body.results;
+};
+
+export const getSinglePayment = (results: Payment[]): Payment => {
   if (results.length !== 1) {
     logger.error('There is not any assigned payment');
     throw new CustomError(400, 'Bad request: There is not any assigned payment');
@@ -46,3 +49,21 @@ export async function updatePayment(payment: Payment, updateActions: PaymentUpda
     throw new CustomError(error.status, error.message);
   }
 }
+
+export const getPaymentById = async (paymentId: string): Promise<Payment | undefined> => {
+  try {
+    const response = await createApiRoot().payments().withId({ ID: paymentId }).get().execute();
+
+    return response.body;
+  } catch (error: any) {
+    if (error?.statusCode === 404 || error?.status === 404) {
+      logger.warn(`SCTM - getPaymentById - Payment not found, payment ID: ${paymentId}`);
+
+      return undefined;
+    }
+
+    logger.error('SCTM - getPaymentById - Failed to get payment', toErrorLog(error));
+
+    throw new CustomError(error?.statusCode ?? 400, error?.message);
+  }
+};
