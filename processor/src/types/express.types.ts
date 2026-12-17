@@ -26,6 +26,7 @@ export type ExpressSessionResponse = {
   shipping: ExpressShippingMode;
   createdAt: string;
   callbackTokenHash?: string;
+  fingerprint?: string;
 };
 
 export type ExpressSessionMetadata = {

@@ -19,7 +19,7 @@ Express Components let the shopper pay with a wallet (PayPal, Google Pay, Apple 
 2. Set `custom.fields.sctm_express_session_request` on the payment (see parameters below).
 3. The connector creates the session with lines and amount from the cart, sets `amountPlanned`, stores `sctm_express_session_response` and clears the request field. Lines and amount leave out `mollie-surcharge-line-item` and, with dynamic shipping, the shipping costs. Once a payment of the cart has a successful Charge or Authorization, the request is rejected (400); hide Express then.
 4. Mount the component with the `clientAccessToken` from the response: `Mollie.Checkout(clientAccessToken).create('express-component')`.
-5. When the cart changes, set the request field again and remount with the new token. Payments of older sessions are not booked.
+5. Set the request field on every mount, for example on each page load. While cart and request are unchanged, the connector returns the stored session for up to 30 minutes, so tabs and reloads share it. When the cart changes, it creates a new session; remount with the new token. Payments of older sessions are not booked.
 6. After payment Mollie redirects to `redirectUrl` and calls the webhook, in any order. Show a pending state until a payment of the cart is paid (see below).
 7. Create the order once a payment of the cart is paid.
 
@@ -58,7 +58,8 @@ _Response in `sctm_express_session_response`_
   "amount": { "currency": "EUR", "value": "25.00" },
   "shipping": "dynamic",
   "createdAt": "2026-12-02T10:00:00+00:00",
-  "callbackTokenHash": "..."
+  "callbackTokenHash": "...",
+  "fingerprint": "..."
 }
 ```
 

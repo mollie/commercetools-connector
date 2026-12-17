@@ -139,21 +139,21 @@ describe('Test express.service.ts', () => {
       expect((createMollieSession as jest.Mock).mock.calls[0][0]).not.toHaveProperty('shipping');
 
       expect(result.statusCode).toBe(201);
-      expect(result.actions?.slice(0, 2)).toEqual([
-        {
-          action: 'setCustomField',
-          name: 'sctm_express_session_response',
-          value: JSON.stringify({
-            sessionId: 'sess_new',
-            clientAccessToken: 'client-token',
-            sessionRef: 'uuid-1',
-            amount: { currency: 'EUR', value: '10.00' },
-            shipping: 'none',
-            createdAt: '2026-12-02T10:00:00+00:00',
-          }),
-        },
-        { action: 'setCustomField', name: 'sctm_express_session_request', value: '' },
-      ]);
+      expect(result.actions?.[0]).toMatchObject({ action: 'setCustomField', name: 'sctm_express_session_response' });
+      expect(JSON.parse((result.actions?.[0] as any).value as string)).toEqual({
+        sessionId: 'sess_new',
+        clientAccessToken: 'client-token',
+        sessionRef: 'uuid-1',
+        amount: { currency: 'EUR', value: '10.00' },
+        shipping: 'none',
+        createdAt: '2026-12-02T10:00:00+00:00',
+        fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
+      });
+      expect(result.actions?.[1]).toEqual({
+        action: 'setCustomField',
+        name: 'sctm_express_session_request',
+        value: '',
+      });
       expect(result.actions?.[2]).toMatchObject({
         action: 'addInterfaceInteraction',
         fields: { sctm_action_type: 'createExpressSession' },
@@ -348,6 +348,134 @@ describe('Test express.service.ts', () => {
         handleCreateExpressSession(ctPayment({ sctm_express_session_request: JSON.stringify(request) })),
       ).rejects.toThrow('Cart and payment currencies differ');
       expect(createMollieSession).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('session reuse', () => {
+    const request = { description: 'Order 1', redirectUrl: 'https://shop.test/return', shipping: 'dynamic' };
+    const sessionCreatedAt = Date.parse('2026-12-02T10:00:00+00:00');
+
+    const createStoredSession = async (): Promise<string> => {
+      const result = await handleCreateExpressSession(
+        ctPayment({ sctm_express_session_request: JSON.stringify(request) }),
+      );
+      (createMollieSession as jest.Mock).mockClear();
+      return (result.actions?.[0] as any).value as string;
+    };
+
+    const paymentWithStoredSession = (stored: string, overrides: Partial<Payment> = {}) =>
+      ctPayment(
+        { sctm_express_session_response: stored, sctm_express_session_request: JSON.stringify(request) },
+        overrides,
+      );
+
+    beforeEach(() => {
+      (getPaymentExtension as jest.Mock).mockReturnValue(
+        Promise.resolve({ destination: { type: 'HTTP', url: 'https://processor.test/processor' } }),
+      );
+      (getCartFromPayment as jest.Mock).mockReturnValue(Promise.resolve(cart));
+      (createMollieSession as jest.Mock).mockReturnValue(
+        Promise.resolve({
+          id: 'sess_new',
+          status: 'open',
+          clientAccessToken: 'client-token',
+          amount: { currency: 'EUR', value: '10.00' },
+          createdAt: '2026-12-02T10:00:00+00:00',
+        }),
+      );
+      jest.spyOn(Date, 'now').mockReturnValue(sessionCreatedAt + 60_000);
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('should store a fingerprint of the session request', async () => {
+      const stored = JSON.parse(await createStoredSession());
+
+      expect(stored.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it('should return the stored session for an unchanged cart without calling Mollie', async () => {
+      const stored = await createStoredSession();
+
+      const result = await handleCreateExpressSession(paymentWithStoredSession(stored));
+
+      expect(createMollieSession).not.toHaveBeenCalled();
+      expect(result.statusCode).toBe(200);
+      expect(result.actions).toEqual([{ action: 'setCustomField', name: 'sctm_express_session_request', value: '' }]);
+    });
+
+    it('should create a new session when the cart changed', async () => {
+      const stored = await createStoredSession();
+      (getCartFromPayment as jest.Mock).mockReturnValue(
+        Promise.resolve({
+          ...cart,
+          lineItems: [{ ...cart.lineItems[0], quantity: 2, totalPrice: { centAmount: 2000 } }],
+          totalPrice: { currencyCode: 'EUR', centAmount: 2000, fractionDigits: 2 },
+        }),
+      );
+
+      const result = await handleCreateExpressSession(paymentWithStoredSession(stored));
+
+      expect(createMollieSession).toHaveBeenCalledTimes(1);
+      expect(result.statusCode).toBe(201);
+    });
+
+    it('should create a new session when the request changed', async () => {
+      const stored = await createStoredSession();
+
+      await handleCreateExpressSession(
+        ctPayment({
+          sctm_express_session_response: stored,
+          sctm_express_session_request: JSON.stringify({ ...request, locale: 'de_DE' }),
+        }),
+      );
+
+      expect(createMollieSession).toHaveBeenCalledTimes(1);
+    });
+
+    it('should create a new session when the stored one is 30 minutes old', async () => {
+      const stored = await createStoredSession();
+      jest.spyOn(Date, 'now').mockReturnValue(sessionCreatedAt + 30 * 60_000);
+
+      await handleCreateExpressSession(paymentWithStoredSession(stored));
+
+      expect(createMollieSession).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['Failure', '2026-12-02T10:00:30.000Z'],
+      ['Pending', '2026-12-02T10:00:30.000Z'],
+      ['Failure', undefined],
+    ])('should create a new session when a %s transaction was added since (timestamp %s)', async (state, timestamp) => {
+      const stored = await createStoredSession();
+
+      await handleCreateExpressSession(
+        paymentWithStoredSession(stored, {
+          transactions: [{ type: 'Charge', state, timestamp, interactionId: 'tr_used' }],
+        } as unknown as Partial<Payment>),
+      );
+
+      expect(createMollieSession).toHaveBeenCalledTimes(1);
+    });
+
+    it('should reuse the session when the only transaction is older than the session', async () => {
+      const stored = await createStoredSession();
+
+      await handleCreateExpressSession(
+        paymentWithStoredSession(stored, {
+          transactions: [{ type: 'Charge', state: 'Failure', timestamp: '2026-12-02T09:50:00.000Z' }],
+        } as unknown as Partial<Payment>),
+      );
+
+      expect(createMollieSession).not.toHaveBeenCalled();
+    });
+
+    it('should create a new session when the stored one has no fingerprint', async () => {
+      await handleCreateExpressSession(paymentWithStoredSession(storedSession()));
+
+      expect(createMollieSession).toHaveBeenCalledTimes(1);
     });
   });
 

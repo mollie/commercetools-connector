@@ -16,6 +16,7 @@ Added
 - Express requires prices including tax, a tax rate for every shipping country in all tax categories of the cart and no cart discounts on shipping costs
 - The shipping callback offers only shipping methods whose tax rate includes tax
 - Express uses its own payment on the cart; the connector builds the session lines and `amountPlanned` from the cart, without the Mollie surcharge line item
+- A session request for an unchanged cart returns the stored session for up to 30 minutes, as long as no payment was made with it
 
 Changed
 

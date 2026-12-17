@@ -113,6 +113,41 @@ export const getExpressSessionResponse = (ctPayment: Payment): ExpressSessionRes
 
 export const hashCallbackToken = (token: string): string => createHash('sha256').update(token).digest('hex');
 
+export const EXPRESS_SESSION_REUSE_MAX_AGE_MS = 30 * 60 * 1000;
+
+/** Everything sent to Mollie except the per-session `sessionRef` and callback token. */
+export const createSessionFingerprint = (params: MollieSessionCreateParams): string => {
+  const { metadata, shipping, ...rest } = params;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { [EXPRESS_SESSION_REF_METADATA_KEY]: sessionRef, ...requestMetadata } = metadata;
+
+  return createHash('sha256')
+    .update(JSON.stringify({ ...rest, metadata: requestMetadata, dynamicShipping: !!shipping }))
+    .digest('hex');
+};
+
+/** Every Mollie payment adds a transaction, so a session with a newer transaction was used. */
+export const isReusableSession = (
+  ctPayment: Payment,
+  session: ExpressSessionResponse | undefined,
+  fingerprint: string,
+  now: number = Date.now(),
+): session is ExpressSessionResponse => {
+  if (!session?.fingerprint || session.fingerprint !== fingerprint || !session.clientAccessToken) {
+    return false;
+  }
+
+  const createdAt = Date.parse(session.createdAt);
+  if (Number.isNaN(createdAt) || now - createdAt >= EXPRESS_SESSION_REUSE_MAX_AGE_MS) {
+    return false;
+  }
+
+  return !ctPayment.transactions.some((transaction) => {
+    const timestamp = Date.parse(transaction.timestamp ?? '');
+    return Number.isNaN(timestamp) || timestamp >= createdAt;
+  });
+};
+
 export const isValidCallbackToken = (token: unknown, expectedHash: string | undefined): boolean => {
   if (typeof token !== 'string' || !CALLBACK_TOKEN_PATTERN.test(token) || !expectedHash) {
     return false;

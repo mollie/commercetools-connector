@@ -30,6 +30,7 @@ import { logger } from '../utils/logger.utils';
 import { makeCTMoney } from '../utils/mollie.utils';
 import {
   createMollieSessionParams,
+  createSessionFingerprint,
   createShippingCallbackUrl,
   findShippingTaxRate,
   getCartValueCentAmount,
@@ -39,6 +40,7 @@ import {
   getShippingRateCentAmount,
   hashCallbackToken,
   isExpressSessionMetadata,
+  isReusableSession,
   isValidCallbackToken,
   isValidCTId,
   isValidShippingCallbackRequest,
@@ -67,7 +69,7 @@ const getExtensionUrl = async (): Promise<string> =>
   (((await getPaymentExtension()) as Extension)?.destination as HttpDestination).url;
 
 /**
- * Every call creates a new session with a new `sessionRef`, so a changed cart sends the request again.
+ * Creates a session with a new `sessionRef` or returns the stored one while cart and request are unchanged.
  */
 export const handleCreateExpressSession = async (ctPayment: Payment): Promise<ControllerResponseType> => {
   const request = parseExpressSessionRequest(ctPayment);
@@ -98,6 +100,20 @@ export const handleCreateExpressSession = async (ctPayment: Payment): Promise<Co
     callbackUrl: callbackToken ? createShippingCallbackUrl(extensionUrl, ctPayment.id, callbackToken) : undefined,
   });
 
+  const fingerprint = createSessionFingerprint(params);
+  const storedSession = getExpressSessionResponse(ctPayment);
+
+  if (isReusableSession(ctPayment, storedSession, fingerprint)) {
+    logger.debug(
+      `${EXPRESS_LOG_PREFIX} - Reusing session ${storedSession.sessionId}, CommerceTools Payment ID: ${ctPayment.id}`,
+    );
+
+    return {
+      statusCode: 200,
+      actions: [setCustomFields(CustomFields.express.session.request, '')],
+    };
+  }
+
   const session = await createMollieSession(params);
   const createdAt = session.createdAt ?? new Date().toISOString();
 
@@ -109,6 +125,7 @@ export const handleCreateExpressSession = async (ctPayment: Payment): Promise<Co
     shipping,
     createdAt,
     ...(callbackToken ? { callbackTokenHash: hashCallbackToken(callbackToken) } : {}),
+    fingerprint,
   };
 
   const amountPlanned = makeCTMoney(response.amount);

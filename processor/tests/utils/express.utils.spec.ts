@@ -3,6 +3,7 @@ import { Cart, Payment, ShippingMethod, ShippingRate, TaxCategory } from '@comme
 import {
   createExpressLines,
   createMollieSessionParams,
+  createSessionFingerprint,
   createShippingCallbackUrl,
   findShippingTaxRate,
   getCartValueCentAmount,
@@ -543,6 +544,33 @@ describe('Test express.utils.ts', () => {
         description: 'Standard',
         amount: { currency: 'EUR', value: '4.95' },
       });
+    });
+  });
+
+  describe('createSessionFingerprint', () => {
+    const params = (sessionRef: string, callbackUrl?: string, amount = '10.00') =>
+      ({
+        amount: { currency: 'EUR', value: amount },
+        description: 'Order 1',
+        redirectUrl: 'https://shop.test/return',
+        lines: [],
+        metadata: { ctPaymentId: 'payment-id', ctCartId: 'cart-id', sessionRef },
+        payment: { webhookUrl: 'https://processor.test/webhook' },
+        requiredCustomerDetails: ['email'],
+        ...(callbackUrl ? { shipping: { callbackUrl } } : {}),
+      }) as unknown as Parameters<typeof createSessionFingerprint>[0];
+
+    it('should ignore sessionRef and callback token', () => {
+      expect(createSessionFingerprint(params('ref-1', 'https://p.test/cb?ref=a'))).toBe(
+        createSessionFingerprint(params('ref-2', 'https://p.test/cb?ref=b')),
+      );
+    });
+
+    it('should change with the amount and the shipping mode', () => {
+      const base = createSessionFingerprint(params('ref-1'));
+
+      expect(createSessionFingerprint(params('ref-1', undefined, '20.00'))).not.toBe(base);
+      expect(createSessionFingerprint(params('ref-1', 'https://p.test/cb?ref=a'))).not.toBe(base);
     });
   });
 });
