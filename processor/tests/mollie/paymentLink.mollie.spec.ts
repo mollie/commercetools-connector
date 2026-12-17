@@ -5,7 +5,8 @@ import {
   getMolliePaymentLink,
   listMolliePaymentLinkPayments,
 } from '../../src/mollie/paymentLink.mollie';
-import { ErrorResponse } from 'mollie-api-typescript/models/errors';
+import { ErrorResponse, ResponseValidationError } from 'mollie-api-typescript/models/errors';
+import { PaymentLinkResponse$inboundSchema } from 'mollie-api-typescript/models';
 import { CreatePaymentLinkRequest } from 'mollie-api-typescript/models/operations';
 import CustomError from '../../src/errors/custom.error';
 import { logger } from '../../src/utils/logger.utils';
@@ -86,7 +87,29 @@ describe('createMolliePaymentLink', () => {
       statusCode: 400,
       message: 'Mollie did not answer as expected.',
     });
-    expect(logger.error).toHaveBeenCalledWith('SCTM - createMolliePaymentLink - failed with unknown errors', {
+    expect(logger.error).toHaveBeenCalledWith(
+      'SCTM - createMolliePaymentLink - failed with an unexpected error: Error: socket hang up',
+      { error: expect.anything() },
+    );
+  });
+
+  it('should log the failed fields when the Mollie response does not match the SDK schema', async () => {
+    const cause = PaymentLinkResponse$inboundSchema.safeParse({}).error;
+    const error = new ResponseValidationError('Response validation failed', {
+      cause,
+      rawValue: {},
+      rawMessage: 'Response validation failed',
+      request: new Request('https://api.mollie.com/v2/payment-links'),
+      response: new Response('{}', { status: 201 }),
+      body: '{}',
+    });
+    // @ts-expect-error: mockRejectedValue type
+    mockPaymentLinkCreate.mockRejectedValue(error);
+
+    await expect(createMolliePaymentLink(createParams)).rejects.toMatchObject({
+      message: 'Mollie did not answer as expected.',
+    });
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('[<root>.paidAt]: Required'), {
       error: expect.anything(),
     });
   });

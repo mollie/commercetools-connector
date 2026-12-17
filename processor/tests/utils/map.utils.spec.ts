@@ -1573,6 +1573,14 @@ describe('Test payment link mapping', () => {
     expect(params.requestBody?.expiresAt).toBe('2026-12-16T10:00:00.000Z');
   });
 
+  it('createMolliePaymentLinkParams should compute expiresAt from validFrom when given', () => {
+    const params = createMolliePaymentLinkParams(
+      input({ settings: { validityDays: 7 }, validFrom: '2026-12-01T08:30:00+00:00' }),
+    );
+
+    expect(params.requestBody?.expiresAt).toBe('2026-12-08T08:30:00.000Z');
+  });
+
   it('createMolliePaymentLinkParams should send the configured redirect url', () => {
     const params = createMolliePaymentLinkParams(
       input({ settings: { validityDays: 30, redirectUrl: 'https://shop.example.com/thanks' } }),

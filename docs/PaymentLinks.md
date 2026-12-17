@@ -24,7 +24,7 @@ The link takes its data from the failed Mollie payment. Where that payment has n
 | `lines` | Lines of the failed payment, without the surcharge line. If the failed payment has no product lines, the processor builds them from the cart: line items, custom line items except the surcharge line, shipping and a discount on the cart total, with gross amounts and the cart's tax rates. If these lines do not add up to `amountPlanned`, the processor sends no lines and logs a warning |
 | `billingAddress`, `shippingAddress` | Addresses of the failed payment, otherwise those of the cart. The billing address falls back to the cart's customer email |
 | `reusable` | `false` |
-| `expiresAt` | Creation time plus the validity from the [settings](#settings) |
+| `expiresAt` | Failure time of the Mollie payment (`failedAt`) plus the validity from the [settings](#settings). A retried webhook sends the same value, so Mollie accepts the request under the same idempotency key. A re-created link uses its creation time instead |
 | `redirectUrl` | Redirect URL from the [settings](#settings). Not sent when empty, so Mollie shows its standard page |
 | `webhookUrl` | `<processor origin>/webhook?ctPaymentId=<commercetools payment ID>` |
 

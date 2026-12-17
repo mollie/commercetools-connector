@@ -41,15 +41,20 @@ const hasSuccessfulCharge = (ctPayment: Payment): boolean =>
 
 const linkErrorAction = (message: string): UpdateAction => setCustomFields(CustomFields.paymentLink.error, message);
 
+const clearLinkErrorActions = (ctPayment: Payment): UpdateAction[] =>
+  ctPayment.custom?.fields?.[CustomFields.paymentLink.error] ? [setCustomFields(CustomFields.paymentLink.error)] : [];
+
 const createLinkActions = async (
   ctPayment: Payment,
   idempotencySource: string,
   source: PaymentLinkSource,
+  validFrom?: string,
 ): Promise<UpdateAction[]> => {
   const params = createMolliePaymentLinkParams({
     ctPaymentId: ctPayment.id,
     idempotencySource,
     source,
+    validFrom,
     extensionUrl: await getPaymentExtensionUrl(),
     settings: await getPaymentLinkSettings(),
   });
@@ -61,7 +66,7 @@ const createLinkActions = async (
       setCustomFields(CustomFields.paymentLink.id, link.id),
       setCustomFields(CustomFields.paymentLink.url, link.links.paymentLink.href),
       setCustomFields(CustomFields.paymentLink.expiresAt, link.expiresAt ?? undefined),
-      setCustomFields(CustomFields.paymentLink.error),
+      ...clearLinkErrorActions(ctPayment),
     ];
   } catch (error: unknown) {
     return [linkErrorAction(LINK_ERROR_PREFIX + describeError(error))];
@@ -127,7 +132,12 @@ export const createFailedPaymentLinkActions = async (
     ctPayment.amountPlanned,
   );
 
-  return createLinkActions(ctPayment, molliePayment.id, await completeSourceFromCart(ctPayment, source));
+  return createLinkActions(
+    ctPayment,
+    molliePayment.id,
+    await completeSourceFromCart(ctPayment, source),
+    molliePayment.failedAt ?? undefined,
+  );
 };
 
 export const handlePaymentLinkWebhook = async (paymentLinkId: string, ctPaymentId?: string): Promise<void> => {

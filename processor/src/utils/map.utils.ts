@@ -258,11 +258,12 @@ export const createPaymentLinkIdempotencyKey = (ctPaymentId: string, idempotency
 
 export const createMolliePaymentLinkParams = (input: PaymentLinkInput): CreatePaymentLinkRequest => {
   const { source, settings } = input;
+  const validFrom = input.validFrom ? new Date(input.validFrom).getTime() : Date.now();
   const requestBody = {
     amount: source.amount,
     description: source.description,
     reusable: false,
-    expiresAt: new Date(Date.now() + settings.validityDays * DAY_IN_MS).toISOString(),
+    expiresAt: new Date(validFrom + settings.validityDays * DAY_IN_MS).toISOString(),
     redirectUrl: settings.redirectUrl,
     webhookUrl: createPaymentLinkWebhookUrl(input.extensionUrl, input.ctPaymentId),
     lines: source.lines,

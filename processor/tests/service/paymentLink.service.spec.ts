@@ -79,6 +79,7 @@ const shippingAddress = { givenName: 'Shipping' };
 const failedMolliePayment = {
   id: 'tr_failed',
   status: 'failed',
+  failedAt: NOW.toISOString(),
   method: 'klarna',
   description: 'Order 1',
   amount: { currency: 'EUR', value: '12.00' },
@@ -157,8 +158,11 @@ const linkFieldActions = [
     value: 'https://paymentlink.mollie.com/payment/pl_new',
   },
   { action: 'setCustomField', name: CustomFields.paymentLink.expiresAt, value: '2027-01-08T10:00:00+00:00' },
-  { action: 'setCustomField', name: CustomFields.paymentLink.error },
 ];
+
+const clearErrorAction = { action: 'setCustomField', name: CustomFields.paymentLink.error };
+
+const storedErrorField = { [CustomFields.paymentLink.error]: 'Payment link could not be created: earlier error' };
 
 const resetRecreateAction = { action: 'setCustomField', name: CustomFields.paymentLink.recreate, value: false };
 
@@ -197,6 +201,12 @@ describe('createFailedPaymentLinkActions', () => {
     expect(actions).toEqual(linkFieldActions);
   });
 
+  it('should clear a stored link error when the link is created', async () => {
+    const actions = await createFailedPaymentLinkActions(ctPayment(storedErrorField), failedMolliePayment);
+
+    expect(actions).toEqual([...linkFieldActions, clearErrorAction]);
+  });
+
   it('should send the configured redirect url and validity', async () => {
     (getPaymentLinkSettings as jest.Mock).mockReturnValue(
       Promise.resolve({ validityDays: 7, redirectUrl: 'https://shop.example.com/thanks' }),
@@ -232,7 +242,7 @@ describe('createFailedPaymentLinkActions', () => {
     expect(getPaymentLinkSettings).not.toHaveBeenCalled();
   });
 
-  it('should send the same idempotency key when the webhook is retried', async () => {
+  it('should send the same idempotency key and params when the webhook is retried later', async () => {
     await createFailedPaymentLinkActions(ctPayment(), failedMolliePayment);
     jest.setSystemTime(new Date('2026-12-09T10:05:00.000Z'));
     await createFailedPaymentLinkActions(ctPayment(), failedMolliePayment);
@@ -240,7 +250,7 @@ describe('createFailedPaymentLinkActions', () => {
     const calls = (createMolliePaymentLink as jest.Mock).mock.calls as [{ idempotencyKey: string }][];
     expect(calls).toHaveLength(2);
     expect(calls[0][0].idempotencyKey).toBe('ct-payment-id_tr_failed');
-    expect(calls[1][0].idempotencyKey).toBe(calls[0][0].idempotencyKey);
+    expect(calls[1][0]).toEqual(calls[0][0]);
   });
 
   it('should not read the cart when the failed payment has product lines and both addresses', async () => {
@@ -492,6 +502,19 @@ describe('handleRecreatePaymentLink', () => {
     });
     expect(response).toEqual({ statusCode: 200, actions: [resetRecreateAction, ...linkFieldActions] });
     expect(archiveMolliePaymentLink).not.toHaveBeenCalled();
+  });
+
+  it('should clear the error of an earlier refusal when the new link is created', async () => {
+    (getMolliePaymentLink as jest.Mock).mockReturnValue(Promise.resolve(expiredLink));
+
+    const response = await handleRecreatePaymentLink(
+      ctPayment({ ...storedLinkFields('2026-12-01T10:00:00.000Z'), ...storedErrorField }),
+    );
+
+    expect(response).toEqual({
+      statusCode: 200,
+      actions: [resetRecreateAction, ...linkFieldActions, clearErrorAction],
+    });
   });
 
   it.each([

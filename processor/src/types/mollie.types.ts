@@ -71,6 +71,7 @@ export type PaymentLinkInput = {
   // Failed tr_ id, or the expired pl_ id on re-create
   idempotencySource: string;
   source: PaymentLinkSource;
+  validFrom?: string;
   extensionUrl: string;
   settings: PaymentLinkSettings;
 };
