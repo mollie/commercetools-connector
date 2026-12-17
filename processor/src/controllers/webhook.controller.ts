@@ -1,9 +1,10 @@
 import CustomError from '../errors/custom.error';
 import { handlePaymentWebhook } from '../service/payment.service';
+import { handlePaymentLinkWebhook } from '../service/paymentLink.service';
 import { Request, Response, NextFunction } from 'express';
 import { logger } from '../utils/logger.utils';
 import { toErrorLog } from '../utils/error.utils';
-import { isPayment } from '../utils/mollie.utils';
+import { isPayment, isPaymentLink } from '../utils/mollie.utils';
 import { WebhookRequest } from '../types/commercetools.types';
 
 /**
@@ -18,6 +19,17 @@ import { WebhookRequest } from '../types/commercetools.types';
 export const post = async (request: Request, response: Response, next: NextFunction) => {
   try {
     const { id } = request.body as unknown as WebhookRequest;
+
+    if (isPaymentLink(id)) {
+      const { ctPaymentId } = request.query;
+      await handlePaymentLinkWebhook(id, typeof ctPaymentId === 'string' ? ctPaymentId : undefined);
+      response.status(200).send();
+
+      logger.info(`Webhook with id ${id} is handled successfully.`);
+
+      return;
+    }
+
     if (!isPayment(id)) {
       logger.warn(`Webhook with id ${id} is not a payment event.`);
 

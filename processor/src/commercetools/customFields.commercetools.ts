@@ -80,6 +80,64 @@ const paymentFieldDefinitions: FieldDefinition[] = [
     },
     inputHint: 'MultiLine',
   },
+  {
+    name: CustomFields.paymentLink.id,
+    label: {
+      en: 'Mollie payment link ID',
+      de: 'Mollie-Zahlungslink-ID',
+    },
+    required: false,
+    type: {
+      name: 'String',
+    },
+    inputHint: 'SingleLine',
+  },
+  {
+    name: CustomFields.paymentLink.url,
+    label: {
+      en: 'Mollie payment link URL',
+      de: 'URL des Mollie-Zahlungslinks',
+    },
+    required: false,
+    type: {
+      name: 'String',
+    },
+    inputHint: 'SingleLine',
+  },
+  {
+    name: CustomFields.paymentLink.expiresAt,
+    label: {
+      en: 'Mollie payment link expiry date',
+      de: 'Ablaufdatum des Mollie-Zahlungslinks',
+    },
+    required: false,
+    type: {
+      name: 'DateTime',
+    },
+  },
+  {
+    name: CustomFields.paymentLink.error,
+    label: {
+      en: 'Mollie payment link error',
+      de: 'Fehler beim Mollie-Zahlungslink',
+    },
+    required: false,
+    type: {
+      name: 'String',
+    },
+    inputHint: 'MultiLine',
+  },
+  {
+    name: CustomFields.paymentLink.recreate,
+    label: {
+      en: 'Re-create expired Mollie payment link',
+      de: 'Abgelaufenen Mollie-Zahlungslink neu erstellen',
+    },
+    required: false,
+    type: {
+      name: 'Boolean',
+    },
+  },
 ];
 
 export async function checkIfCustomTypeExistsByKey(typeKey: string): Promise<Type | null> {

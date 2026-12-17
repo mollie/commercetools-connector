@@ -134,6 +134,13 @@ export const CustomFields = {
       },
     },
   },
+  paymentLink: {
+    id: 'sctm_payment_link_id',
+    url: 'sctm_payment_link_url',
+    expiresAt: 'sctm_payment_link_expires_at',
+    error: 'sctm_payment_link_error',
+    recreate: 'sctm_payment_link_recreate',
+  },
 };
 
 export enum ConnectorActions {
@@ -145,6 +152,7 @@ export enum ConnectorActions {
   NoAction = 'noAction',
   GetApplePaySession = 'getApplePaySession',
   CapturePayment = 'capturePayment',
+  RecreatePaymentLink = 'recreatePaymentLink',
 }
 
 export const ErrorMessages = {
@@ -161,8 +169,16 @@ export const DEFAULT_DUE_DATE = 14;
 
 export const CUSTOM_OBJECT_CONTAINER_NAME = 'sctm-app-methods';
 
+export const SETTINGS_CONTAINER_NAME = 'sctm-app-settings';
+
+export const PAYMENT_LINK_SETTINGS_KEY = 'payment-link';
+
+export const DEFAULT_PAYMENT_LINK_SETTINGS = { validityDays: 30 };
+
 export const MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM = 'mollie-surcharge-line-item';
 
 export const MOLLIE_SURCHARGE_LINE_DESCRIPTION = 'Total surcharge amount';
 
 export const MOLLIE_SHIPPING_LINE_DESCRIPTION = 'Shipping amount';
+
+export const MOLLIE_DISCOUNT_LINE_DESCRIPTION = 'Discount';

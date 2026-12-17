@@ -10,6 +10,8 @@ jest.mock('./src/constants', () => {
     CUSTOM_APPLICATION_ID: '',
     APPLICATION_URL: 'http://localhost:3001',
     OBJECT_CONTAINER_NAME: 'sctm-app-methods',
+    SETTINGS_CONTAINER_NAME: 'sctm-app-settings',
+    PAYMENT_LINK_SETTINGS_KEY: 'payment-link',
     EXTENSION_KEY: 'sctm-payment-create-update-extension',
     EXTENSION_URL_PATH: '/processor',
     APPLICATION_URL_PATH: '/application/methods',

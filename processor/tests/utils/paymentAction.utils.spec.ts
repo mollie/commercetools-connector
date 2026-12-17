@@ -404,3 +404,55 @@ describe('determinePaymentAction', () => {
     },
   );
 });
+
+describe('determinePaymentAction for payment links', () => {
+  const money = { type: 'centPrecision', currencyCode: 'EUR', centAmount: 1000, fractionDigits: 2 };
+
+  const paymentWith = (fields: Record<string, unknown>, transactions: unknown[] = []): Payment =>
+    ({
+      id: 'ct-payment-id',
+      amountPlanned: money,
+      transactions,
+      custom: { fields } as unknown as CustomFields,
+    }) as unknown as Payment;
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('should return RecreatePaymentLink when the re-create field is true', () => {
+    const payment = paymentWith({ sctm_payment_link_id: 'pl_1', sctm_payment_link_recreate: true });
+
+    expect(determinePaymentAction(payment)).toBe(ConnectorActions.RecreatePaymentLink);
+  });
+
+  it('should prefer RecreatePaymentLink over the transaction rules', () => {
+    const payment = paymentWith({ sctm_payment_link_recreate: true }, [
+      { id: 't1', type: 'Charge', state: 'Initial', amount: money },
+    ]);
+
+    expect(determinePaymentAction(payment)).toBe(ConnectorActions.RecreatePaymentLink);
+  });
+
+  it('should not return RecreatePaymentLink when the re-create field is false', () => {
+    const payment = paymentWith({ sctm_payment_link_id: 'pl_1', sctm_payment_link_recreate: false });
+
+    expect(determinePaymentAction(payment)).toBe(ConnectorActions.NoAction);
+  });
+
+  it('should return NoAction for the Charge added by a paid link after a failed charge', () => {
+    const payment = paymentWith(
+      {
+        sctm_payment_link_id: 'pl_1',
+        sctm_payment_link_url: 'https://paymentlink.mollie.com/payment/pl_1',
+        sctm_payment_link_expires_at: '2027-01-08T10:00:00.000Z',
+      },
+      [
+        { id: 't1', type: 'Charge', state: 'Failure', interactionId: 'tr_failed', amount: money },
+        { id: 't2', type: 'Charge', state: 'Success', interactionId: 'tr_link', amount: money },
+      ],
+    );
+
+    expect(determinePaymentAction(payment)).toBe(ConnectorActions.NoAction);
+  });
+});

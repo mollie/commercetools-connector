@@ -27,6 +27,10 @@ jest.mock('../../hooks/use-extensions-connector', () => ({
 jest.mock('../../hooks/use-mollie-connector', () => ({
   usePaymentMethodsFetcher: jest.fn(),
 }));
+jest.mock('../payment-link-settings', () => ({
+  __esModule: true,
+  default: () => 'Payment link settings section',
+}));
 
 const mockMethods = ForwardToFixture._embedded.methods.map((method) => {
   return {
@@ -118,6 +122,10 @@ describe('Test welcome.tsx', () => {
         screen.getByTestId(`name-column-${method.id}`)
       ).toBeInTheDocument();
     });
+
+    expect(
+      screen.getByText('Payment link settings section')
+    ).toBeInTheDocument();
   });
 
   it('should render no data notification', async () => {

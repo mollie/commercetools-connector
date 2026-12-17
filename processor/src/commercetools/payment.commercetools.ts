@@ -3,6 +3,7 @@ import { logger } from '../utils/logger.utils';
 import { toErrorLog } from '../utils/error.utils';
 import CustomError from '../errors/custom.error';
 import { createApiRoot } from '../client/create.client';
+import { CustomFields } from '../utils/constant.utils';
 
 export const getPaymentByMolliePaymentId = async (molliePaymentId: string): Promise<Payment> => {
   const payments = await createApiRoot()
@@ -21,6 +22,25 @@ export const getPaymentByMolliePaymentId = async (molliePaymentId: string): Prom
   }
 
   logger.info(`Found payment with id ${results[0].id}`);
+
+  return results[0];
+};
+
+export const getPaymentByPaymentLinkId = async (paymentLinkId: string): Promise<Payment | undefined> => {
+  const payments = await createApiRoot()
+    .payments()
+    .get({
+      queryArgs: {
+        where: `custom(fields(${CustomFields.paymentLink.id}="${paymentLinkId}"))`,
+      },
+    })
+    .execute();
+
+  const results = payments.body.results;
+  if (results.length !== 1) {
+    logger.warn(`SCTM - getPaymentByPaymentLinkId - no unique payment for payment link ${paymentLinkId}`);
+    return undefined;
+  }
 
   return results[0];
 };

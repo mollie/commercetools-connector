@@ -166,6 +166,9 @@ const shouldGetApplePaySession = (ctPayment: Payment): boolean => {
   return !!applePayRequest && applePayRequest.length > 0;
 };
 
+const shouldRecreatePaymentLink = (ctPayment: Payment): boolean =>
+  ctPayment.custom?.fields?.[CustomFields.paymentLink.recreate] === true;
+
 export const determinePaymentAction = (ctPayment?: Payment): DeterminePaymentActionType => {
   if (!ctPayment) {
     logger.error(ErrorMessages.paymentObjectNotFound);
@@ -178,6 +181,10 @@ export const determinePaymentAction = (ctPayment?: Payment): DeterminePaymentAct
 
   if (shouldGetApplePaySession(ctPayment)) {
     return ConnectorActions.GetApplePaySession;
+  }
+
+  if (shouldRecreatePaymentLink(ctPayment)) {
+    return ConnectorActions.RecreatePaymentLink;
   }
 
   const groups = getTransactionGroups(ctPayment.transactions);
