@@ -5,7 +5,7 @@ import {
   getMolliePaymentLink,
   listMolliePaymentLinkPayments,
 } from '../../src/mollie/paymentLink.mollie';
-import { ErrorResponse, ResponseValidationError } from 'mollie-api-typescript/models/errors';
+import { ClientDefaultError, ErrorResponse, ResponseValidationError } from 'mollie-api-typescript/models/errors';
 import { PaymentLinkResponse$inboundSchema } from 'mollie-api-typescript/models';
 import { CreatePaymentLinkRequest } from 'mollie-api-typescript/models/operations';
 import CustomError from '../../src/errors/custom.error';
@@ -26,6 +26,13 @@ jest.mock('../../src/client/mollie.client', () => ({
     },
   })),
 }));
+
+const createDefaultError = (status: number, body: string, contentType = 'application/hal+json'): ClientDefaultError =>
+  new ClientDefaultError('API error occurred', {
+    request: new Request('https://api.mollie.com/v2/payment-links'),
+    response: new Response(body, { status, headers: { 'content-type': contentType } }),
+    body,
+  });
 
 const createMollieApiError = (detail: string, field?: string): ErrorResponse =>
   Object.assign(Object.create(ErrorResponse.prototype), { message: detail, detail, field });
@@ -76,6 +83,47 @@ describe('createMolliePaymentLink', () => {
     expect(logger.error).toHaveBeenCalledWith(
       'SCTM - createMolliePaymentLink - error: The amount is invalid (field: amount)',
       { error: { message: 'The amount is invalid', field: 'amount' } },
+    );
+  });
+
+  it('should throw a CustomError with the detail from the body of an unmapped Mollie error', async () => {
+    const body = JSON.stringify({ status: 400, title: 'Bad Request', detail: 'The idempotency key was used before' });
+    // @ts-expect-error: mockRejectedValue type
+    mockPaymentLinkCreate.mockRejectedValue(createDefaultError(400, body));
+
+    await expect(createMolliePaymentLink(createParams)).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'The idempotency key was used before',
+    });
+    expect(logger.error).toHaveBeenCalledWith(
+      'SCTM - createMolliePaymentLink - error: The idempotency key was used before',
+      { error: expect.anything() },
+    );
+  });
+
+  it('should add the field from the body of an unmapped Mollie error', async () => {
+    const body = JSON.stringify({ status: 400, detail: 'The webhook URL is invalid', field: 'webhookUrl' });
+    // @ts-expect-error: mockRejectedValue type
+    mockPaymentLinkCreate.mockRejectedValue(createDefaultError(400, body));
+
+    await expect(createMolliePaymentLink(createParams)).rejects.toMatchObject({
+      message: 'The webhook URL is invalid (field: webhookUrl)',
+    });
+  });
+
+  it.each([
+    { name: 'no JSON body', body: '<html>Bad Gateway</html>', contentType: 'text/html' },
+    { name: 'no detail in the body', body: JSON.stringify({ status: 503 }), contentType: 'application/hal+json' },
+  ])('should throw the generic message for an unmapped Mollie error with $name', async ({ body, contentType }) => {
+    // @ts-expect-error: mockRejectedValue type
+    mockPaymentLinkCreate.mockRejectedValue(createDefaultError(502, body, contentType));
+
+    await expect(createMolliePaymentLink(createParams)).rejects.toMatchObject({
+      message: 'Mollie did not answer as expected.',
+    });
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('SCTM - createMolliePaymentLink - failed with an unexpected error: ClientDefaultError'),
+      { error: expect.anything() },
     );
   });
 

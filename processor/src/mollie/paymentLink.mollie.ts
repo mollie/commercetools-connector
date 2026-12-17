@@ -1,6 +1,10 @@
 import { ListPaymentResponse, PaymentLinkResponse } from 'mollie-api-typescript/models';
 import { CreatePaymentLinkRequest } from 'mollie-api-typescript/models/operations';
-import { ErrorResponse as MollieApiError, ResponseValidationError } from 'mollie-api-typescript/models/errors';
+import {
+  ClientDefaultError,
+  ErrorResponse as MollieApiError,
+  ResponseValidationError,
+} from 'mollie-api-typescript/models/errors';
 import { initMollieClient } from '../client/mollie.client';
 import CustomError from '../errors/custom.error';
 import { logger } from '../utils/logger.utils';
@@ -8,21 +12,45 @@ import { toErrorLog } from '../utils/error.utils';
 
 const UNKNOWN_ERROR_MESSAGE = 'Mollie did not answer as expected.';
 
-const describeMollieError = (error: MollieApiError): string =>
-  error.field ? `${error.detail} (field: ${error.field})` : error.detail;
+const formatDetail = (detail: string, field?: unknown): string =>
+  typeof field === 'string' && field ? `${detail} (field: ${field})` : detail;
+
+const parseErrorBody = (body: string): { detail?: unknown; field?: unknown } | undefined => {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    return typeof parsed === 'object' && parsed !== null ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const describeDefaultError = (error: ClientDefaultError): string | undefined => {
+  const { detail, field } = parseErrorBody(error.body) ?? {};
+
+  return typeof detail === 'string' && detail ? formatDetail(detail, field) : undefined;
+};
+
+const describeMollieError = (error: unknown): string | undefined => {
+  if (error instanceof MollieApiError) {
+    return formatDetail(error.detail, error.field);
+  }
+
+  return error instanceof ClientDefaultError ? describeDefaultError(error) : undefined;
+};
 
 const describeUnknownError = (error: unknown): string =>
   error instanceof ResponseValidationError ? error.pretty() : String(error);
 
 const throwAsCustomError = (operation: string, error: unknown): never => {
-  if (!(error instanceof MollieApiError)) {
+  const readableMessage = describeMollieError(error);
+
+  if (!readableMessage) {
     logger.error(`SCTM - ${operation} - failed with an unexpected error: ${describeUnknownError(error)}`, {
       error: toErrorLog(error),
     });
     throw new CustomError(400, UNKNOWN_ERROR_MESSAGE);
   }
 
-  const readableMessage = describeMollieError(error);
   logger.error(`SCTM - ${operation} - error: ${readableMessage}`, { error: toErrorLog(error) });
 
   throw new CustomError(400, readableMessage);
