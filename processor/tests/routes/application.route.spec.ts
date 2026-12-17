@@ -1,11 +1,15 @@
 import { NextFunction, Request, Response } from 'express';
 import { describe, expect, it, jest } from '@jest/globals';
 import serviceRouter from '../../src/routes/application.route';
+import { failedAuthRateLimiter } from '../../src/middleware/rateLimit.middleware';
 import { getAllPaymentMethods } from '../../src/mollie/payment.mollie';
 import { getPaymentExtensionUrl } from '../../src/commercetools/extensions.commercetools';
 
 jest.mock('../../src/mollie/payment.mollie');
 jest.mock('../../src/commercetools/extensions.commercetools');
+jest.mock('../../src/middleware/rateLimit.middleware', () => ({
+  failedAuthRateLimiter: jest.fn((req: Request, res: Response, next: NextFunction) => next()),
+}));
 
 // Valid extension, so the rejection below comes from the missing token, not from a missing extension.
 (getPaymentExtensionUrl as jest.Mock).mockResolvedValue(
@@ -20,6 +24,10 @@ describe('application router', () => {
 
     expect(methodsIndex).toBeGreaterThan(0);
     expect(layers[0].route).toBeUndefined();
+  });
+
+  it('registers the rate limiter before the session check', () => {
+    expect(layers[0].handle).toBe(failedAuthRateLimiter);
   });
 
   it('rejects a request without a token and loads no data', async () => {

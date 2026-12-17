@@ -2,6 +2,7 @@ import { describe, it, jest, beforeEach, expect, afterEach } from '@jest/globals
 import { Request, Response, NextFunction, Router } from 'express';
 import webhookRouter from '../../src/routes/processor.route';
 import { basicAuthMiddleware } from '../../src/middleware/basicAuth.middleware';
+import { failedAuthRateLimiter } from '../../src/middleware/rateLimit.middleware';
 import { mollieStatus } from '../../src/controllers/connector.controller';
 import { readConfiguration } from '../../src/utils/config.utils';
 import { buildExtensionAuthorizationHeader } from '../../src/utils/extensionAuth.utils';
@@ -78,16 +79,17 @@ describe('Test src/route/processor.route.ts', () => {
   });
 
   describe('GET /processor/mollie/status', () => {
-    it('should register basicAuthMiddleware before mollieStatus', () => {
+    it('should register the rate limiter and basicAuthMiddleware before mollieStatus', () => {
       const handlers = getMollieStatusHandlers(webhookRouter);
 
-      expect(handlers).toHaveLength(2);
-      expect(handlers[0]).toBe(basicAuthMiddleware);
-      expect(handlers[1]).toBe(mollieStatus);
+      expect(handlers).toHaveLength(3);
+      expect(handlers[0]).toBe(failedAuthRateLimiter);
+      expect(handlers[1]).toBe(basicAuthMiddleware);
+      expect(handlers[2]).toBe(mollieStatus);
     });
 
     it('should return 401 without credentials', () => {
-      const [authHandler] = getMollieStatusHandlers(webhookRouter);
+      const [, authHandler] = getMollieStatusHandlers(webhookRouter);
       req = { headers: {} };
 
       authHandler(req as Request, res as Response, next);
@@ -98,7 +100,7 @@ describe('Test src/route/processor.route.ts', () => {
     });
 
     it('should return 401 for wrong credentials', () => {
-      const [authHandler] = getMollieStatusHandlers(webhookRouter);
+      const [, authHandler] = getMollieStatusHandlers(webhookRouter);
       req = {
         headers: { authorization: `Basic ${Buffer.from('wrong-id:wrong-secret').toString('base64')}` },
       };
@@ -111,7 +113,7 @@ describe('Test src/route/processor.route.ts', () => {
     });
 
     it('should return 401 for the commercetools client ID and client secret', () => {
-      const [authHandler] = getMollieStatusHandlers(webhookRouter);
+      const [, authHandler] = getMollieStatusHandlers(webhookRouter);
       const { clientId, clientSecret } = readConfiguration().commerceTools;
       req = {
         headers: { authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}` },
@@ -125,7 +127,7 @@ describe('Test src/route/processor.route.ts', () => {
     });
 
     it('should call next() for valid credentials', () => {
-      const [authHandler] = getMollieStatusHandlers(webhookRouter);
+      const [, authHandler] = getMollieStatusHandlers(webhookRouter);
       const { clientId, clientSecret } = readConfiguration().commerceTools;
       req = {
         headers: { authorization: buildExtensionAuthorizationHeader(clientId, clientSecret) },
@@ -144,8 +146,8 @@ describe('Test src/route/processor.route.ts', () => {
 
         const handlers = getMollieStatusHandlers(router);
 
-        expect(handlers).toHaveLength(2);
-        expect(handlers[0]).toBe(middleware);
+        expect(handlers).toHaveLength(3);
+        expect(handlers[1]).toBe(middleware);
       },
     );
   });
@@ -160,7 +162,7 @@ describe('Test src/route/processor.route.ts', () => {
       expect(layer).toBeDefined();
 
       //@ts-expect-error handler should be always available
-      const handler = layer.route.stack[1].handle;
+      const handler = layer.route.stack[2].handle;
 
       expect(handler).toBeDefined();
 
@@ -222,7 +224,7 @@ describe('Test src/route/processor.route.ts', () => {
     });
 
     it('should always run basicAuthMiddleware and return 401 without credentials', () => {
-      const [authHandler] = getPostRootHandlers(webhookRouter);
+      const [, authHandler] = getPostRootHandlers(webhookRouter);
       req = { headers: {} };
 
       authHandler(req as Request, res as Response, next);
@@ -233,7 +235,7 @@ describe('Test src/route/processor.route.ts', () => {
     });
 
     it('should return 401 for wrong credentials', () => {
-      const [authHandler] = getPostRootHandlers(webhookRouter);
+      const [, authHandler] = getPostRootHandlers(webhookRouter);
       req = {
         headers: { authorization: `Basic ${Buffer.from('wrong-id:wrong-secret').toString('base64')}` },
       };
@@ -246,7 +248,7 @@ describe('Test src/route/processor.route.ts', () => {
     });
 
     it('should return 401 for the commercetools client ID and client secret', () => {
-      const [authHandler] = getPostRootHandlers(webhookRouter);
+      const [, authHandler] = getPostRootHandlers(webhookRouter);
       const { clientId, clientSecret } = readConfiguration().commerceTools;
       req = {
         headers: { authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}` },
@@ -260,7 +262,7 @@ describe('Test src/route/processor.route.ts', () => {
     });
 
     it('should call next() for the extension callback secret', () => {
-      const [authHandler] = getPostRootHandlers(webhookRouter);
+      const [, authHandler] = getPostRootHandlers(webhookRouter);
       const { clientId, clientSecret } = readConfiguration().commerceTools;
       req = {
         headers: { authorization: buildExtensionAuthorizationHeader(clientId, clientSecret) },
@@ -277,8 +279,8 @@ describe('Test src/route/processor.route.ts', () => {
 
       const handlers = getPostRootHandlers(router);
 
-      expect(handlers).toHaveLength(2);
-      expect(handlers[0]).toBe(middleware);
+      expect(handlers).toHaveLength(3);
+      expect(handlers[1]).toBe(middleware);
     });
   });
 

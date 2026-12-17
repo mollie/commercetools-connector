@@ -66,6 +66,7 @@
     "body-parser": "^1.20.2",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
+    "express-rate-limit": "^8.7.6",
     "proxy-from-env": "^1.1.0",
     "validator": "^13.12.0"
   },

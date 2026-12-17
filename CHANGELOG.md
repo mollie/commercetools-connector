@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## v2.0.0
 
+Added
+
+- `POST /processor`, `GET /processor/mollie/status` and `GET /application/methods` return HTTP 429 after 20 failed authorization attempts from one IP address within 15 minutes. Requests with the payment API extension's authorization header are not limited. See [Authorization](./docs/Authorization.md#rate-limit-on-failed-authorization).
+
 Changed
 
 - Reduced log output to identifiers

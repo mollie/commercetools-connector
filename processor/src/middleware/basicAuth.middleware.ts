@@ -14,16 +14,19 @@ const isEqualInConstantTime = (actual: string, expected: string): boolean => {
   return timingSafeEqual(actualBuffer, expectedBuffer);
 };
 
-export const basicAuthMiddleware = (req: Request, res: Response, next: NextFunction) => {
+export const hasValidExtensionAuthorization = (req: Request): boolean => {
   const { clientId, clientSecret } = readConfiguration().commerceTools;
-
   const authHeader = req.headers.authorization;
 
-  if (!authHeader?.startsWith('Basic ')) {
+  return !!authHeader && isEqualInConstantTime(authHeader, buildExtensionAuthorizationHeader(clientId, clientSecret));
+};
+
+export const basicAuthMiddleware = (req: Request, res: Response, next: NextFunction) => {
+  if (!req.headers.authorization?.startsWith('Basic ')) {
     return res.status(401).json({ error: 'Missing or invalid Authorization header' });
   }
 
-  if (!isEqualInConstantTime(authHeader, buildExtensionAuthorizationHeader(clientId, clientSecret))) {
+  if (!hasValidExtensionAuthorization(req)) {
     return res.status(401).json({ error: 'Invalid credentials' });
   }
 
