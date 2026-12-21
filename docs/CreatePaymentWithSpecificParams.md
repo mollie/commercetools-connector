@@ -40,7 +40,7 @@ the same format like the field ``cardToken``
 - The payment ends in `authorized`. Capture it after shipping, see [CapturePayment.md](./CapturePayment.md).
 - `lines`: send the product lines. The connector adds the shipping and surcharge lines.
 - `billingAddress`: `familyName`, `streetAndNumber`, `postalCode`, `city`, `country`, `email`. Riverty also needs `givenName`.
-- No surcharge is applied for billing country NL.
+- No surcharge is applied when `billingCountry` in **sctm_payment_methods_request** or `billingAddress.country` is NL.
 - Activate the method on your Mollie profile. Countries and amount limits: [Billink](https://docs.mollie.com/docs/billink), [Riverty](https://docs.mollie.com/docs/riverty).
 
 <br />

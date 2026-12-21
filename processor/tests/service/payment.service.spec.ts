@@ -1502,12 +1502,19 @@ describe('Test handleCreatePayment', () => {
       links: { checkout: { href: 'https://www.mollie.com/checkout/7UhSN1zuXS' } },
     };
 
-    const buildPayment = (method: string, billingCountry: string): Payment => ({
+    const buildPayment = (method: string, billingCountry: string, billingAddressCountry?: string): Payment => ({
       ...CTPayment,
       paymentMethodInfo: { method },
       custom: {
         type: { typeId: 'type', id: 'test' },
-        fields: { sctm_payment_methods_request: JSON.stringify({ billingCountry }) },
+        fields: {
+          sctm_payment_methods_request: JSON.stringify({ billingCountry }),
+          ...(billingAddressCountry
+            ? {
+                sctm_create_payment_request: JSON.stringify({ billingAddress: { country: billingAddressCountry } }),
+              }
+            : {}),
+        },
       },
     });
 
@@ -1548,8 +1555,25 @@ describe('Test handleCreatePayment', () => {
       expect(createCartUpdateActions).toHaveBeenCalledWith(expect.anything(), payment, 0);
     });
 
+    it('should not apply a surcharge for riverty with an NL billing address when methods were listed for DE', async () => {
+      const payment = buildPayment('riverty', 'DE', 'NL');
+      (getSingleMethodConfigObject as jest.Mock).mockReturnValueOnce(buildMethodConfig('DE'));
+      (createMollieCreatePaymentParams as jest.Mock).mockReturnValueOnce({ method: 'riverty' });
+
+      await handleCreatePayment(payment);
+
+      expect(createMollieCreatePaymentParams).toHaveBeenCalledWith(
+        payment,
+        'https://example.com',
+        0,
+        expect.anything(),
+        undefined,
+      );
+      expect(createCartUpdateActions).toHaveBeenCalledWith(expect.anything(), payment, 0);
+    });
+
     it('should apply the configured surcharge for riverty outside NL', async () => {
-      const payment = buildPayment('riverty', 'DE');
+      const payment = buildPayment('riverty', 'DE', 'DE');
       (getSingleMethodConfigObject as jest.Mock).mockReturnValueOnce(buildMethodConfig('DE'));
       (createMollieCreatePaymentParams as jest.Mock).mockReturnValueOnce({ method: 'riverty' });
 

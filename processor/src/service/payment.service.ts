@@ -172,6 +172,15 @@ const getBillingCountry = (ctPayment: Payment): string | undefined => {
   return requestField ? JSON.parse(requestField).billingCountry : undefined;
 };
 
+const getCreatePaymentBillingCountry = (ctPayment: Payment): string | undefined => {
+  const requestField = ctPayment.custom?.fields?.[CustomFields.createPayment.request];
+  try {
+    return requestField ? JSON.parse(requestField)?.billingAddress?.country : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 const filterMethodsByPricingConstraints = (
   methods: CustomMethod[],
   configObjects: CustomObject[],
@@ -519,10 +528,13 @@ export const handleCreatePayment = async (ctPayment: Payment): Promise<Controlle
   });
 
   logger.debug(`SCTM - handleCreatePayment - Calculating total surcharge amount`);
-  const surchargeRestricted = isSurchargeRestricted(method, billingCountry);
+  // The listing country selects the pricing constraint; the billing address can still be in a restricted country
+  const billingAddressCountry = getCreatePaymentBillingCountry(ctPayment);
+  const surchargeRestricted =
+    isSurchargeRestricted(method, billingCountry) || isSurchargeRestricted(method, billingAddressCountry);
   if (surchargeRestricted) {
     logger.debug(
-      `SCTM - handleCreatePayment - Surcharge is not applied for payment method ${method} in country ${billingCountry}`,
+      `SCTM - handleCreatePayment - Surcharge is not applied for payment method ${method}, billing country ${billingCountry}, billing address country ${billingAddressCountry}`,
     );
   }
 
