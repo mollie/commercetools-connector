@@ -2,6 +2,7 @@
 
   * [Overview](#overview)
   * [Parameters map](#parameters-map)
+  * [Billink and Riverty](#billink-and-riverty)
   * [Representation: CommerceTools Payment](#representation-ct-payment)
   * [Creating commercetools actions from Mollie's response](#creating-commercetools-actions-from-mollies-response)
 
@@ -30,6 +31,17 @@ Refer to [CreatePayment.md#conditions](./CreatePayment.md#conditions)
 
 The others params which listed [here](https://docs.mollie.com/reference/create-payment) can be passed through the custom field of the Payment object name **sctm_create_payment_request** with exactly
 the same format like the field ``cardToken`` 
+
+<br />
+
+## Billink and Riverty
+
+- `captureMode`: omit it or send `"manual"`. `"automatic"` is rejected with a 400.
+- The payment ends in `authorized`. Capture it after shipping, see [CapturePayment.md](./CapturePayment.md).
+- `lines`: send the product lines. The connector adds the shipping and surcharge lines.
+- `billingAddress`: `familyName`, `streetAndNumber`, `postalCode`, `city`, `country`, `email`. Riverty also needs `givenName`.
+- No surcharge is applied for billing country NL.
+- Activate the method on your Mollie profile. Countries and amount limits: [Billink](https://docs.mollie.com/docs/billink), [Riverty](https://docs.mollie.com/docs/riverty).
 
 <br />
 

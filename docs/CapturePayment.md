@@ -2,6 +2,7 @@
 
 * [Overview](#overview)
 * [Conditions](#conditions)
+* [Capture amount and deadline](#capture-amount-and-deadline)
 * [Example payload](#example-payload)
 * [Example response](#example-response)
 
@@ -26,6 +27,12 @@ To trigger the capture for a certain payment, simply update the target pending t
     * One with type of `authorization` and state `success`
     * One with type of `charge` and state `pending` | `failure` with  (in case previous capture attempt failed and we want to retry) with custom field `sctm_should_capture` = `true`
 2. The ref Mollie payment must have `captureMode` equal to `manual` and `state` equal to `authorized`
+
+## Capture amount and deadline
+
+The connector always captures the full authorized amount. Partial captures are not supported.
+
+Billink and Riverty payments are always created with manual capture. Capture them before the authorization expires: 28 days for Billink, 30 days for Riverty (Mollie field `captureBefore`).
 
 ## Example payload
 

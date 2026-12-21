@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## v2.2.0
+
+Added
+
+- Billink payment method. It is in beta at Mollie and must be activated on the Mollie profile before it appears in the method list.
+
+Changed
+
+- Billink and Riverty payments are always created with manual capture. A request with `captureMode: "automatic"` is rejected with a 400.
+- No surcharge is applied to Billink and Riverty payments with billing country NL.
+
 ## v2.1.0
 
 Added
