@@ -20,7 +20,7 @@ import NumberField from '@commercetools-uikit/number-field';
 import { PlusThinIcon } from '@commercetools-uikit/icons';
 import { convertCurrencyStringToNumber } from '../../../helpers';
 import { ContentNotification } from '@commercetools-uikit/notifications';
-import { PaymentsWithCountryRestrictedSurcharge } from '../../../types/app';
+import { isSurchargeRestrictedInCountry } from '../../../types/app';
 
 type Formik = ReturnType<typeof useFormik>;
 type FormProps = {
@@ -98,10 +98,7 @@ const AvailabilityDetailsForm = (props: TAvailabilityDetailsFormProps) => {
 
   const isSurchargeRestricted =
     props.isSurchargeRestricted ||
-    (PaymentsWithCountryRestrictedSurcharge[props.currentMethod.id]?.includes(
-      selectedCountry
-    ) ??
-      false);
+    isSurchargeRestrictedInCountry(props.currentMethod.id, selectedCountry);
 
   const [countryOptions, setCountryOptions] = useState<
     { value: string; label: string }[]

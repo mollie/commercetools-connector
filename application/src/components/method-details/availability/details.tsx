@@ -23,13 +23,65 @@ import { convertCurrencyStringToNumber } from '../../../helpers';
 import { useCustomObjectDetailsUpdater } from '../../../hooks/use-custom-objects-connector';
 import { useShowNotification } from '@commercetools-frontend/actions-global';
 import { formatLocalizedString } from '@commercetools-frontend/l10n';
-import { PaymentsWithResitrctedSurcharge } from '../../../types/app';
+import {
+  isSurchargeRestrictedInCountry,
+  PaymentsWithResitrctedSurcharge,
+} from '../../../types/app';
 
 type TAvailabilityDetailFormProps = {
   method: TFetchCustomObjectDetailsQuery['customObject'];
   identifier?: TPricingConstraintIdentifier;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   formModalState: any;
+};
+
+export const generatePricingConstraints = (
+  methodId: string,
+  formikValues: TAmountPerCountry
+): TPricingConstraintItem[] => {
+  return Object.entries(formikValues).reduce(
+    (constraints, [country, currencies]) => {
+      Object.entries(currencies ?? {}).forEach(
+        ([currency, { minAmount, maxAmount, surchargeCost }]) => {
+          const nMinAmount = convertCurrencyStringToNumber(minAmount);
+          const nMaxAmount = convertCurrencyStringToNumber(maxAmount ?? '');
+          // No surcharge is stored where it may not be charged, also when one was saved earlier
+          const surchargeRestricted = isSurchargeRestrictedInCountry(
+            methodId,
+            country
+          );
+          const nFixedAmount = surchargeRestricted
+            ? 0
+            : convertCurrencyStringToNumber(surchargeCost.fixedAmount);
+          const percentageAmount = surchargeRestricted
+            ? 0
+            : surchargeCost.percentageAmount;
+
+          if (
+            nMinAmount === 0 &&
+            nMaxAmount === 0 &&
+            percentageAmount === 0 &&
+            nFixedAmount === 0
+          )
+            return;
+
+          constraints.push({
+            countryCode: country,
+            currencyCode: currency,
+            minAmount: nMinAmount,
+            maxAmount: nMaxAmount > 0 ? nMaxAmount : undefined,
+            surchargeCost: {
+              percentageAmount,
+              fixedAmount: nFixedAmount,
+            },
+          });
+        }
+      );
+
+      return constraints;
+    },
+    [] as TPricingConstraintItem[]
+  );
 };
 
 const AvailabilityDetails = (props: TAvailabilityDetailFormProps) => {
@@ -137,50 +189,13 @@ const AvailabilityDetails = (props: TAvailabilityDetailFormProps) => {
   const customObjectUpdater = useCustomObjectDetailsUpdater();
   const showNotification = useShowNotification();
 
-  const generatePricingConstraints = (
-    formikValues: TAmountPerCountry
-  ): TPricingConstraintItem[] => {
-    return Object.entries(formikValues).reduce(
-      (constraints, [country, currencies]) => {
-        Object.entries(currencies ?? {}).forEach(
-          ([currency, { minAmount, maxAmount, surchargeCost }]) => {
-            const nMinAmount = convertCurrencyStringToNumber(minAmount);
-            const nMaxAmount = convertCurrencyStringToNumber(maxAmount ?? '');
-            const nFixedAmount = convertCurrencyStringToNumber(
-              surchargeCost.fixedAmount
-            );
-
-            if (
-              nMinAmount === 0 &&
-              nMaxAmount === 0 &&
-              surchargeCost.percentageAmount === 0 &&
-              nFixedAmount === 0
-            )
-              return;
-
-            constraints.push({
-              countryCode: country,
-              currencyCode: currency,
-              minAmount: nMinAmount,
-              maxAmount: nMaxAmount > 0 ? nMaxAmount : undefined,
-              surchargeCost: {
-                percentageAmount: surchargeCost.percentageAmount,
-                fixedAmount: nFixedAmount,
-              },
-            });
-          }
-        );
-
-        return constraints;
-      },
-      [] as TPricingConstraintItem[]
-    );
-  };
-
   const handleSubmit = async (formikValues: TAmountPerCountry) => {
     const updateObject = Object.assign({}, props.method);
 
-    const newPricingConstraints = generatePricingConstraints(formikValues);
+    const newPricingConstraints = generatePricingConstraints(
+      currentMethod.id,
+      formikValues
+    );
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const clonedValue: any = Object.assign({}, updateObject.value);

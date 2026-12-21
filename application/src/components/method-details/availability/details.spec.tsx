@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import AvailabilityDetails from './details';
+import AvailabilityDetails, { generatePricingConstraints } from './details';
 import { TMethodObjectValueFormValues } from '../../../types';
 import { IntlProvider } from 'react-intl';
 import { MemoryRouter } from 'react-router';
@@ -148,5 +148,54 @@ describe('AvailabilityDetails', () => {
     expect(
       screen.queryByTestId('surcharge-restriction')
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('generatePricingConstraints', () => {
+  const formValues = {
+    NL: {
+      EUR: {
+        minAmount: '5',
+        maxAmount: '',
+        surchargeCost: { percentageAmount: 2, fixedAmount: '1' },
+      },
+    },
+    DE: {
+      EUR: {
+        minAmount: '5',
+        maxAmount: '',
+        surchargeCost: { percentageAmount: 2, fixedAmount: '1' },
+      },
+    },
+  };
+
+  test.each(['riverty', 'billink'])(
+    'stores no surcharge for %s in NL, also when one was saved earlier',
+    (methodId) => {
+      const constraints = generatePricingConstraints(methodId, formValues);
+
+      expect(constraints).toContainEqual(
+        expect.objectContaining({
+          countryCode: 'NL',
+          minAmount: 5,
+          surchargeCost: { percentageAmount: 0, fixedAmount: 0 },
+        })
+      );
+      expect(constraints).toContainEqual(
+        expect.objectContaining({
+          countryCode: 'DE',
+          surchargeCost: { percentageAmount: 2, fixedAmount: 1 },
+        })
+      );
+    }
+  );
+
+  test('keeps the surcharge in NL for other methods', () => {
+    expect(generatePricingConstraints('creditcard', formValues)).toContainEqual(
+      expect.objectContaining({
+        countryCode: 'NL',
+        surchargeCost: { percentageAmount: 2, fixedAmount: 1 },
+      })
+    );
   });
 });

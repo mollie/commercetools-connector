@@ -89,3 +89,10 @@ export const PaymentsWithCountryRestrictedSurcharge: Record<string, string[]> =
     riverty: ['NL'],
     billink: ['NL'],
   };
+
+export const isSurchargeRestrictedInCountry = (
+  methodId: string,
+  countryCode: string
+): boolean =>
+  PaymentsWithCountryRestrictedSurcharge[methodId]?.includes(countryCode) ??
+  false;
