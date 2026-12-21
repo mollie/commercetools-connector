@@ -113,4 +113,40 @@ describe('AvailabilityDetails', () => {
       screen.queryByTestId('surcharge-restriction')
     ).not.toBeInTheDocument();
   });
+
+  const renderMethod = (methodId: string, countryCode: string) =>
+    renderComponent({
+      method: {
+        id: methodId,
+        container: 'availability',
+        key: methodId,
+        value: { ...initialValues, id: methodId } as unknown as string,
+      },
+      identifier: { countryCode, currencyCode: 'EUR' },
+    });
+
+  test.each(['riverty', 'billink'])(
+    'hides the surcharge inputs for %s in NL',
+    async (methodId) => {
+      renderMethod(methodId, 'NL');
+
+      expect(
+        await screen.findByTestId('surcharge-restriction')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('money-field-surchargeCost--fixedAmount')
+      ).not.toBeInTheDocument();
+    }
+  );
+
+  test('shows the surcharge inputs for riverty outside NL', async () => {
+    renderMethod('riverty', 'DE');
+
+    expect(
+      await screen.findByTestId('money-field-surchargeCost--fixedAmount')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('surcharge-restriction')
+    ).not.toBeInTheDocument();
+  });
 });

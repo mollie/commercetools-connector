@@ -117,6 +117,11 @@ export default defineMessages({
     defaultMessage:
       'Payment surcharge for BNPL payment methods are restricted by law in the Netherlands.',
   },
+  fieldSurchargeRestrictionNotificationNetherlands: {
+    id: 'MethodDetails.fieldSurchargeRestrictionNotificationNetherlands',
+    defaultMessage:
+      'Payment surcharge for BNPL payment methods is restricted by law in the Netherlands. No surcharge is applied to this method for NL.',
+  },
   fieldSurchargeRestrictionNotificationAlma: {
     id: 'MethodDetails.fieldSurchargeRestrictionNotificationAlma',
     defaultMessage:

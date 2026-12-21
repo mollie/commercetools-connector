@@ -79,6 +79,13 @@ export enum SupportedPaymentMethods {
   payconiq = 'payconiq',
   riverty = 'riverty',
   swish = 'swish',
+  billink = 'billink',
 }
 
 export const PaymentsWithResitrctedSurcharge = ['klarna', 'in3', 'alma'];
+
+export const PaymentsWithCountryRestrictedSurcharge: Record<string, string[]> =
+  {
+    riverty: ['NL'],
+    billink: ['NL'],
+  };
