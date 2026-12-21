@@ -2,6 +2,7 @@ import { SurchargeCost } from './../types/commercetools.types';
 import { Payment, Transaction } from '@commercetools/platform-sdk';
 import CustomError from '../errors/custom.error';
 import { logger } from './logger.utils';
+import { SURCHARGE_RESTRICTED_COUNTRIES } from './constant.utils';
 /**
  * Generates an ISO string date
  * @returns Returns the current date converted to ISO.
@@ -84,6 +85,14 @@ export const calculateTotalSurchargeAmount = (ctPayment: Payment, surcharges?: S
   const fixedAmount = surcharges.fixedAmount ?? 0;
 
   return (amount * percentageAmount) / 100 + fixedAmount;
+};
+
+export const isSurchargeRestricted = (method?: string | null, countryCode?: string | null): boolean => {
+  if (!method || !countryCode) {
+    return false;
+  }
+
+  return SURCHARGE_RESTRICTED_COUNTRIES[method]?.includes(countryCode.toUpperCase()) ?? false;
 };
 
 export const roundSurchargeAmountToCent = (surchargeAmountInEur: number, fractionDigits: number): number => {

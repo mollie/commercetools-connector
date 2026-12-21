@@ -6,6 +6,7 @@ import {
   parseStringToJsonObject,
   removeEmptyProperties,
   roundSurchargeAmountToCent,
+  isSurchargeRestricted,
   sortTransactionsByLatestCreationTime,
 } from '../../src/utils/app.utils';
 import { logger } from '../../src/utils/logger.utils';
@@ -193,5 +194,21 @@ describe('Test sortTransactionsByLatestCreationTime', () => {
     ] as Transaction[];
 
     expect(sortTransactionsByLatestCreationTime(data)).toStrictEqual([data[2], data[1], data[0], data[3]]);
+  });
+});
+
+describe('Test isSurchargeRestricted', () => {
+  it.each([
+    ['riverty', 'NL', true],
+    ['riverty', 'nl', true],
+    ['billink', 'NL', true],
+    ['riverty', 'DE', false],
+    ['billink', 'BE', false],
+    ['klarna', 'NL', false],
+    ['creditcard', 'NL', false],
+    ['riverty', undefined, false],
+    [undefined, 'NL', false],
+  ])('method %s in country %s should return %s', (method, country, expected) => {
+    expect(isSurchargeRestricted(method as string | undefined, country as string | undefined)).toBe(expected);
   });
 });
