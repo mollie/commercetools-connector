@@ -35,7 +35,7 @@ const buildPayment = (
     ],
   }) as unknown as Payment;
 
-type Outcome = Payment | { statusCode: number; body?: object };
+type Outcome = Payment | { statusCode: number; message?: string };
 
 const mockApi = (getResults: Outcome[], postResults: Outcome[] = []) => {
   const toExecute = (result: Outcome) => ({
@@ -125,7 +125,7 @@ describe('capturePaymentById', () => {
   it('retries once after a concurrent modification and returns the capture of the other call', async () => {
     const { get, post } = mockApi(
       [buildPayment('Pending'), buildPayment('Success')],
-      [{ statusCode: 409, body: { errors: [{ code: 'ConcurrentModification' }] } }],
+      [{ statusCode: 409, message: 'Object has a different version' }],
     );
 
     const result = await capturePaymentById('token', 'payment-1');
@@ -136,25 +136,27 @@ describe('capturePaymentById', () => {
   });
 
   it.each([
-    [401, 401, 'Invalid or expired token'],
-    [403, 403, 'manage_payments'],
-    [404, 404, 'not found'],
-    [500, 502, 'could not be read'],
-  ])('maps commercetools %s on reading the payment to %s', async (ctStatus, status, message) => {
-    mockApi([{ statusCode: ctStatus }]);
+    [401, 401],
+    [403, 403],
+    [404, 404],
+    [500, 500],
+    [0, 502],
+  ])('passes commercetools %s on reading the payment through as %s', async (ctStatus, status) => {
+    mockApi([{ statusCode: ctStatus, message: 'commercetools message' }]);
 
     const error = await captureError('token', 'payment-1');
 
     expect(error.statusCode).toBe(status);
-    expect(error.message).toContain(message);
+    expect(error.message).toBe('commercetools message');
   });
 
-  it('answers 403 when the token may read but not update payments', async () => {
-    mockApi([buildPayment('Pending')], [{ statusCode: 403 }]);
+  it('passes a 403 on the update through when the token may read but not update payments', async () => {
+    mockApi([buildPayment('Pending')], [{ statusCode: 403, message: 'Insufficient scope' }]);
 
     const error = await captureError('token', 'payment-1');
 
     expect(error.statusCode).toBe(403);
+    expect(error.message).toBe('Insufficient scope');
   });
 
   it.each([
@@ -173,7 +175,7 @@ describe('capturePaymentById', () => {
   it('answers 409 with the extension message when the extension rejects the capture', async () => {
     mockApi(
       [buildPayment('Pending')],
-      [{ statusCode: 400, body: { errors: [{ message: 'Payment is not authorized or capture mode is not manual' }] } }],
+      [{ statusCode: 400, message: 'Payment is not authorized or capture mode is not manual' }],
     );
 
     const error = await captureError('token', 'payment-1');
