@@ -45,7 +45,6 @@ export const generatePricingConstraints = (
         ([currency, { minAmount, maxAmount, surchargeCost }]) => {
           const nMinAmount = convertCurrencyStringToNumber(minAmount);
           const nMaxAmount = convertCurrencyStringToNumber(maxAmount ?? '');
-          // No surcharge is stored where it may not be charged, also when one was saved earlier
           const surchargeRestricted = isSurchargeRestrictedInCountry(
             methodId,
             country

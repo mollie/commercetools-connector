@@ -528,7 +528,6 @@ export const handleCreatePayment = async (ctPayment: Payment): Promise<Controlle
   });
 
   logger.debug(`SCTM - handleCreatePayment - Calculating total surcharge amount`);
-  // The listing country selects the pricing constraint; the billing address can still be in a restricted country
   const billingAddressCountry = getCreatePaymentBillingCountry(ctPayment);
   const surchargeRestricted =
     isSurchargeRestricted(method, billingCountry) || isSurchargeRestricted(method, billingAddressCountry);
