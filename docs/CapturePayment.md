@@ -32,7 +32,7 @@ To trigger the capture for a certain payment, simply update the target pending t
 
 The connector always captures the full authorized amount. Partial captures are not supported.
 
-Billink and Riverty payments are always created with manual capture. Capture them before the authorization expires: 28 days for Billink, 30 days for Riverty (Mollie field `captureBefore`).
+Billink and Riverty payments are always created with manual capture. Capture them before the authorization expires (Mollie field `captureBefore`).
 
 ## Example payload
 
