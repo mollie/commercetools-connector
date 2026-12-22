@@ -1,6 +1,7 @@
 import {
   CustomFields,
   MANUAL_CAPTURE_ONLY_METHODS,
+  MANUAL_CAPTURE_SUPPORTED_METHODS,
   MOLLIE_SHIPPING_LINE_DESCRIPTION,
   MOLLIE_SURCHARGE_CUSTOM_LINE_ITEM,
   MOLLIE_SURCHARGE_LINE_DESCRIPTION,
@@ -183,7 +184,14 @@ const addAdditionalMollieLines = (
   }
 };
 
-export const resolveCaptureMode = (method: string | null | undefined, requestedCaptureMode?: string): string => {
+export const isManualCaptureDefault = (method: string | null | undefined, methodManualCapture?: boolean): boolean =>
+  !!method && MANUAL_CAPTURE_SUPPORTED_METHODS.includes(method) && methodManualCapture === true;
+
+export const resolveCaptureMode = (
+  method: string | null | undefined,
+  requestedCaptureMode?: string,
+  defaultManualCapture = false,
+): string => {
   if (method && MANUAL_CAPTURE_ONLY_METHODS.includes(method)) {
     if (requestedCaptureMode && requestedCaptureMode !== 'manual') {
       throw new CustomError(
@@ -195,7 +203,11 @@ export const resolveCaptureMode = (method: string | null | undefined, requestedC
     return 'manual';
   }
 
-  return requestedCaptureMode ?? '';
+  if (requestedCaptureMode) {
+    return requestedCaptureMode;
+  }
+
+  return defaultManualCapture ? 'manual' : '';
 };
 
 export const createMollieCreatePaymentParams = (
@@ -204,6 +216,7 @@ export const createMollieCreatePaymentParams = (
   surchargeAmountInCent: number,
   cart: Cart,
   banktransferDueDate?: string,
+  defaultManualCapture = false,
 ): PaymentCreateParams => {
   const { amountPlanned, paymentMethodInfo } = payment;
   const [method, issuer] = paymentMethodInfo?.method?.split(',') ?? [null, null];
@@ -238,7 +251,7 @@ export const createMollieCreatePaymentParams = (
     metadata: paymentRequest.metadata ?? null,
     applicationFee: paymentRequest.applicationFee ?? {},
     include: paymentRequest.include ?? '',
-    captureMode: resolveCaptureMode(method, paymentRequest.captureMode),
+    captureMode: resolveCaptureMode(method, paymentRequest.captureMode, defaultManualCapture),
     lines: mollieLines,
     ...getSpecificPaymentParams(method as MethodEnum, paymentRequest, banktransferDueDate ?? ''),
   };

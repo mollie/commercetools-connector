@@ -4,6 +4,7 @@ import {
   createMollieCreatePaymentParams,
   createMollieLineForAdditionalAmount,
   mapCommercetoolsPaymentCustomFieldsToMollieListParams,
+  isManualCaptureDefault,
   resolveCaptureMode,
 } from '../../src/utils/map.utils';
 import { Cart, Payment } from '@commercetools/platform-sdk';
@@ -1377,6 +1378,36 @@ describe('Test resolveCaptureMode', () => {
     expect(resolveCaptureMode('creditcard', 'automatic')).toBe('automatic');
     expect(resolveCaptureMode('ideal', undefined)).toBe('');
     expect(resolveCaptureMode(null, undefined)).toBe('');
+  });
+});
+
+describe('Test resolveCaptureMode with a manual capture default', () => {
+  it('should use manual capture when the shop sends no captureMode', () => {
+    expect(resolveCaptureMode('creditcard', undefined, true)).toBe('manual');
+    expect(resolveCaptureMode('creditcard', '', true)).toBe('manual');
+  });
+
+  it('should keep the captureMode the shop sends', () => {
+    expect(resolveCaptureMode('creditcard', 'automatic', true)).toBe('automatic');
+    expect(resolveCaptureMode('creditcard', 'manual', false)).toBe('manual');
+  });
+
+  it('should keep rejecting automatic capture for billink', () => {
+    expect(() => resolveCaptureMode('billink', 'automatic', false)).toThrow(CustomError);
+  });
+});
+
+describe('Test isManualCaptureDefault', () => {
+  it.each([
+    ['creditcard', true, true],
+    ['klarna', true, true],
+    ['creditcard', false, false],
+    ['creditcard', undefined, false],
+    ['ideal', true, false],
+    ['paypal', true, false],
+    [null, true, false],
+  ])('method %s with method toggle %s should return %s', (method, toggle, expected) => {
+    expect(isManualCaptureDefault(method, toggle as boolean | undefined)).toBe(expected);
   });
 });
 

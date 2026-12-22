@@ -4,6 +4,7 @@ import { CaptureResponse, MethodEnum, MethodResponse, PaymentResponseStatus } fr
 import {
   createCartUpdateActions,
   createMollieCreatePaymentParams,
+  isManualCaptureDefault,
   mapCommercetoolsPaymentCustomFieldsToMollieListParams,
 } from '../utils/map.utils';
 import {
@@ -545,12 +546,15 @@ export const handleCreatePayment = async (ctPayment: Payment): Promise<Controlle
         )
       : 0;
 
+  const defaultManualCapture = isManualCaptureDefault(method, paymentMethodConfig.value?.manualCapture);
+
   const paymentParams = createMollieCreatePaymentParams(
     ctPayment,
     extensionUrl,
     surchargeAmountInCent,
     cart,
     banktransferDueDate,
+    defaultManualCapture,
   );
 
   let molliePayment;

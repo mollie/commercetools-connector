@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 Added
 
 - Billink payment method. It is in beta at Mollie and must be activated on the Mollie profile before it appears in the method list.
+- Capture endpoint `POST /payments/{paymentId}/capture` for a commercetools token with `manage_payments`. See [CaptureEndpoint.md](./docs/CaptureEndpoint.md).
+- "Manual capture" toggle for card and Klarna in the Merchant Center method settings. It applies when the create payment request has no `captureMode`.
 
 Changed
 

@@ -155,6 +155,8 @@ export const PAY_LATER_ENUMS: string[] = [MethodResponse.Klarnapaylater, MethodR
 
 export const MANUAL_CAPTURE_ONLY_METHODS: string[] = ['billink', 'riverty'];
 
+export const MANUAL_CAPTURE_SUPPORTED_METHODS: string[] = ['creditcard', 'klarna', 'riverty', 'billink'];
+
 export const SURCHARGE_RESTRICTED_COUNTRIES: Record<string, string[]> = {
   billink: ['NL'],
   riverty: ['NL'],

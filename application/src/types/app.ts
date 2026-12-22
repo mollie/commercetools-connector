@@ -96,3 +96,23 @@ export const isSurchargeRestrictedInCountry = (
 ): boolean =>
   PaymentsWithCountryRestrictedSurcharge[methodId]?.includes(countryCode) ??
   false;
+
+export const MANUAL_CAPTURE_SUPPORTED_METHODS = [
+  'creditcard',
+  'klarna',
+  'riverty',
+  'billink',
+];
+
+export const MANUAL_CAPTURE_REQUIRED_METHODS = ['billink', 'riverty'];
+
+/**
+ * Whether the method defaults to manual capture when the request has no captureMode
+ */
+export const isManualCaptureEffective = (
+  methodId: string,
+  methodManualCapture?: boolean
+): boolean =>
+  MANUAL_CAPTURE_REQUIRED_METHODS.includes(methodId) ||
+  (MANUAL_CAPTURE_SUPPORTED_METHODS.includes(methodId) &&
+    methodManualCapture === true);
