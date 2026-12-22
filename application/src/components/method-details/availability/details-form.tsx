@@ -20,6 +20,7 @@ import NumberField from '@commercetools-uikit/number-field';
 import { PlusThinIcon } from '@commercetools-uikit/icons';
 import { convertCurrencyStringToNumber } from '../../../helpers';
 import { ContentNotification } from '@commercetools-uikit/notifications';
+import { isSurchargeRestrictedInCountry } from '../../../types/app';
 
 type Formik = ReturnType<typeof useFormik>;
 type FormProps = {
@@ -71,6 +72,12 @@ const AvailabilityDetailsForm = (props: TAvailabilityDetailsFormProps) => {
         messages.fieldSurchargeRestrictionNotificationAlma
       );
       break;
+    case 'riverty':
+    case 'billink':
+      surchargeRestrictionMessage = intl.formatMessage(
+        messages.fieldSurchargeRestrictionNotificationNetherlands
+      );
+      break;
     default:
       surchargeRestrictionMessage = '';
   }
@@ -88,6 +95,10 @@ const AvailabilityDetailsForm = (props: TAvailabilityDetailsFormProps) => {
   const [selectedCurrency, setSelectedCurrency] = useState<TCurrencyCode>(
     projectCurrencies[0] as TCurrencyCode
   );
+
+  const isSurchargeRestricted =
+    props.isSurchargeRestricted ||
+    isSurchargeRestrictedInCountry(props.currentMethod.id, selectedCountry);
 
   const [countryOptions, setCountryOptions] = useState<
     { value: string; label: string }[]
@@ -328,7 +339,7 @@ const AvailabilityDetailsForm = (props: TAvailabilityDetailsFormProps) => {
         }
       />
 
-      {props.isSurchargeRestricted ? (
+      {isSurchargeRestricted ? (
         <ContentNotification type="warning" data-testid="surcharge-restriction">
           {surchargeRestrictionMessage}
         </ContentNotification>

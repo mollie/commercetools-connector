@@ -1494,6 +1494,101 @@ describe('Test handleCreatePayment', () => {
       });
     });
   });
+
+  describe('surcharge restriction by method and billing country', () => {
+    const createdPayment = {
+      id: 'tr_7UhSN1zuXS',
+      createdAt: '2024-03-20T09:13:37+00:00',
+      links: { checkout: { href: 'https://www.mollie.com/checkout/7UhSN1zuXS' } },
+    };
+
+    const buildPayment = (method: string, billingCountry: string, billingAddressCountry?: string): Payment => ({
+      ...CTPayment,
+      paymentMethodInfo: { method },
+      custom: {
+        type: { typeId: 'type', id: 'test' },
+        fields: {
+          sctm_payment_methods_request: JSON.stringify({ billingCountry }),
+          ...(billingAddressCountry
+            ? {
+                sctm_create_payment_request: JSON.stringify({ billingAddress: { country: billingAddressCountry } }),
+              }
+            : {}),
+        },
+      },
+    });
+
+    const buildMethodConfig = (countryCode: string) => ({
+      value: {
+        pricingConstraints: [
+          {
+            currencyCode: 'EUR',
+            countryCode,
+            surchargeCost: { percentageAmount: 2, fixedAmount: 10 },
+          },
+        ],
+      },
+    });
+
+    beforeEach(() => {
+      const mapUtils = require('../../src/utils/map.utils');
+      jest.spyOn(mapUtils, 'createCartUpdateActions').mockReturnValue([]);
+      (getCartFromPayment as jest.Mock).mockReturnValue({ id: 'mocked-cart', customLineItems: [] } as unknown as Cart);
+      (getPaymentExtensionUrl as jest.Mock).mockReturnValueOnce('https://example.com');
+      (createMolliePayment as jest.Mock).mockReturnValueOnce(createdPayment);
+    });
+
+    it.each(['riverty', 'billink'])('should not apply a surcharge for %s in NL', async (method) => {
+      const payment = buildPayment(method, 'NL');
+      (getSingleMethodConfigObject as jest.Mock).mockReturnValueOnce(buildMethodConfig('NL'));
+      (createMollieCreatePaymentParams as jest.Mock).mockReturnValueOnce({ method });
+
+      await handleCreatePayment(payment);
+
+      expect(createMollieCreatePaymentParams).toHaveBeenCalledWith(
+        payment,
+        'https://example.com',
+        0,
+        expect.anything(),
+        undefined,
+      );
+      expect(createCartUpdateActions).toHaveBeenCalledWith(expect.anything(), payment, 0);
+    });
+
+    it('should not apply a surcharge for riverty with an NL billing address when methods were listed for DE', async () => {
+      const payment = buildPayment('riverty', 'DE', 'NL');
+      (getSingleMethodConfigObject as jest.Mock).mockReturnValueOnce(buildMethodConfig('DE'));
+      (createMollieCreatePaymentParams as jest.Mock).mockReturnValueOnce({ method: 'riverty' });
+
+      await handleCreatePayment(payment);
+
+      expect(createMollieCreatePaymentParams).toHaveBeenCalledWith(
+        payment,
+        'https://example.com',
+        0,
+        expect.anything(),
+        undefined,
+      );
+      expect(createCartUpdateActions).toHaveBeenCalledWith(expect.anything(), payment, 0);
+    });
+
+    it('should apply the configured surcharge for riverty outside NL', async () => {
+      const payment = buildPayment('riverty', 'DE', 'DE');
+      (getSingleMethodConfigObject as jest.Mock).mockReturnValueOnce(buildMethodConfig('DE'));
+      (createMollieCreatePaymentParams as jest.Mock).mockReturnValueOnce({ method: 'riverty' });
+
+      await handleCreatePayment(payment);
+
+      expect(createMollieCreatePaymentParams).toHaveBeenCalledWith(
+        payment,
+        'https://example.com',
+        1020,
+        expect.anything(),
+        undefined,
+      );
+      expect(createCartUpdateActions).toHaveBeenCalledWith(expect.anything(), payment, 1020);
+    });
+  });
 });
 
 describe('Test handleCreateRefund', () => {
@@ -3282,6 +3377,66 @@ describe('Test handleGetApplePaySession', () => {
         actions: ctActions,
       });
       expect(logger.debug).toBeCalledTimes(1);
+    });
+
+    test('should capture the full authorized amount for billink even if the charge transaction amount is lower', async () => {
+      const CTPayment: Payment = {
+        id: '5c8b0375-305a-4f19-ae8e-07806b101999',
+        version: 1,
+        createdAt: '2024-07-04T14:07:35.625Z',
+        lastModifiedAt: '2024-07-04T14:07:35.625Z',
+        amountPlanned: { type: 'centPrecision', currencyCode: 'EUR', centAmount: 1000, fractionDigits: 2 },
+        paymentStatus: {},
+        transactions: [
+          {
+            id: '5c8b0375-305a-4f19-ae8e-07806b101999',
+            type: 'Charge',
+            amount: { type: 'centPrecision', currencyCode: 'EUR', centAmount: 500, fractionDigits: 2 },
+            state: 'Pending',
+            interactionId: 'tr_billink',
+            custom: {
+              fields: {
+                [CustomFieldName.transactions.fields.shouldCapturePayment.name]: true,
+              },
+            } as unknown as CustomFields,
+          },
+          {
+            id: '5c8b0375-305a-4f19-ae8e-07806b101299',
+            type: 'Authorization',
+            amount: { type: 'centPrecision', currencyCode: 'EUR', centAmount: 1000, fractionDigits: 2 },
+            state: 'Success',
+            interactionId: 'tr_billink',
+          },
+        ],
+        interfaceInteractions: [],
+        paymentMethodInfo: { method: 'billink' },
+      };
+
+      const molliePayment = {
+        resource: 'payment',
+        id: 'tr_billink',
+        method: 'billink',
+        amount: { value: '10.00', currency: 'EUR' },
+        captureMode: 'manual',
+        status: 'authorized',
+      } as unknown as MolliePayment;
+
+      (getPaymentById as jest.Mock).mockReturnValueOnce(molliePayment);
+      (createCapturePayment as jest.Mock).mockReturnValueOnce({ resource: 'capture', id: 'cpt_billink' });
+      (changeTransactionState as jest.Mock).mockReturnValueOnce({
+        action: 'changeTransactionState',
+        state: 'Success',
+        transactionId: CTPayment.transactions[0].id,
+      });
+
+      const actual = await handleCapturePayment(CTPayment);
+
+      expect(createCapturePayment).toBeCalledWith({
+        paymentId: 'tr_billink',
+        amount: { value: '10.00', currency: 'EUR' },
+        description: '',
+      });
+      expect(actual.statusCode).toBe(200);
     });
 
     test('should throw error when no pending charge transaction found ', async () => {

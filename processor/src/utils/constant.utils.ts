@@ -153,6 +153,13 @@ export const ErrorMessages = {
 
 export const PAY_LATER_ENUMS: string[] = [MethodResponse.Klarnapaylater, MethodResponse.Klarnasliceit];
 
+export const MANUAL_CAPTURE_ONLY_METHODS: string[] = ['billink', 'riverty'];
+
+export const SURCHARGE_RESTRICTED_COUNTRIES: Record<string, string[]> = {
+  billink: ['NL'],
+  riverty: ['NL'],
+};
+
 export const CancelStatusText = 'Cancelled from shop side';
 
 export const DUE_DATE_PATTERN = /^(\d+)d$/;
