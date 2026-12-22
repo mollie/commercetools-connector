@@ -1,5 +1,5 @@
 import { describe, it, jest, expect } from '@jest/globals';
-import { createClient } from '../../src/client/build.client';
+import { createClient, createClientWithToken } from '../../src/client/build.client';
 import { ClientBuilder } from '@commercetools/ts-client';
 import { authMiddlewareOptions } from '../../src/middleware/auth.middleware';
 import { httpMiddlewareOptions } from '../../src/middleware/http.middleware';
@@ -8,6 +8,7 @@ import { LIBRARY_NAME, LIBRARY_VERSION } from '../../src/utils/constant.utils';
 const builder = {
   withProjectKey: jest.fn().mockReturnThis(),
   withClientCredentialsFlow: jest.fn().mockReturnThis(),
+  withExistingTokenFlow: jest.fn().mockReturnThis(),
   withHttpMiddleware: jest.fn().mockReturnThis(),
   withUserAgentMiddleware: jest.fn().mockReturnThis(),
   build: jest.fn(),
@@ -58,5 +59,19 @@ describe('createClient', () => {
       libraryName: LIBRARY_NAME,
       libraryVersion: LIBRARY_VERSION,
     });
+  });
+});
+
+describe('createClientWithToken', () => {
+  it('should call commercetools with the given token instead of the connector credentials', () => {
+    jest.clearAllMocks();
+
+    createClientWithToken('caller-token');
+
+    expect(builder.withProjectKey).toHaveBeenCalledWith('test-project-key');
+    expect(builder.withExistingTokenFlow).toHaveBeenCalledWith('Bearer caller-token', { force: true });
+    expect(builder.withClientCredentialsFlow).not.toHaveBeenCalled();
+    expect(builder.withHttpMiddleware).toHaveBeenCalledWith(httpMiddlewareOptions);
+    expect(builder.build).toHaveBeenCalledTimes(1);
   });
 });

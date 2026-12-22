@@ -1,4 +1,4 @@
-import { createClient } from './build.client';
+import { createClient, createClientWithToken } from './build.client';
 import { ByProjectKeyRequestBuilder, createApiBuilderFromCtpClient } from '@commercetools/platform-sdk';
 import { readConfiguration } from '../utils/config.utils';
 
@@ -27,3 +27,11 @@ export const createApiRoot = ((root?: ByProjectKeyRequestBuilder) => () => {
 export const getProject = async () => {
   return await createApiRoot().get().execute();
 };
+
+/**
+ * Create an apiRoot that uses the caller's access token
+ */
+export const createApiRootWithToken = (accessToken: string): ByProjectKeyRequestBuilder =>
+  createApiBuilderFromCtpClient(createClientWithToken(accessToken)).withProjectKey({
+    projectKey: readConfiguration().commerceTools.projectKey,
+  });
