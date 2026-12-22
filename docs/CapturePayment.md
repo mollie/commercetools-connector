@@ -12,6 +12,8 @@ This feature is to capture the money of an authorized Mollie payment and update 
 
 It calls Mollie [Capture API](https://docs.mollie.com/reference/captures-api) eventually.
 
+Shops can also capture through the connector's [capture endpoint](./CaptureEndpoint.md), which needs no transaction update.
+
 To trigger the capture for a certain payment, simply update the target pending transaction of type `Charge` with our predefined custom type named `sctm_transaction_surcharge_and_capture`
 
 | **Custom fields** | **Required** | **Description** |
