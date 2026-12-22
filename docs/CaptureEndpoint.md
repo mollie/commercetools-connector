@@ -8,15 +8,13 @@
 
 ## Overview
 
-Captures the full amount of an authorized Mollie payment. Call it after shipping, before the authorization expires (Mollie field `captureBefore`: 28 days for Billink, 30 days for Riverty).
+Captures the full amount of an authorized Mollie payment. Call it after shipping, before the authorization expires (Mollie field `captureBefore`).
 
 The endpoint runs the same capture as [CapturePayment.md](./CapturePayment.md) and records it on the pending `Charge` transaction of the commercetools payment. Partial captures are not supported.
 
 ## Token
 
 Send a commercetools access token of the connector's project with the scope `manage_payments:{projectKey}`, for example from the client credentials flow of the shop backend's API client.
-
-The connector reads and updates the payment with this token, so commercetools checks it and its scopes. The endpoint can never do more than the token itself.
 
 ## Request
 
