@@ -1551,6 +1551,7 @@ describe('Test handleCreatePayment', () => {
         0,
         expect.anything(),
         undefined,
+        false,
       );
       expect(createCartUpdateActions).toHaveBeenCalledWith(expect.anything(), payment, 0);
     });
@@ -1568,8 +1569,26 @@ describe('Test handleCreatePayment', () => {
         0,
         expect.anything(),
         undefined,
+        false,
       );
       expect(createCartUpdateActions).toHaveBeenCalledWith(expect.anything(), payment, 0);
+    });
+
+    it('should pass the manual capture default from the method config', async () => {
+      const payment = buildPayment('creditcard', 'DE');
+      (getSingleMethodConfigObject as jest.Mock).mockReturnValueOnce({ value: { manualCapture: true } });
+      (createMollieCreatePaymentParams as jest.Mock).mockReturnValueOnce({ method: 'creditcard' });
+
+      await handleCreatePayment(payment);
+
+      expect(createMollieCreatePaymentParams).toHaveBeenCalledWith(
+        payment,
+        'https://example.com',
+        0,
+        expect.anything(),
+        undefined,
+        true,
+      );
     });
 
     it('should apply the configured surcharge for riverty outside NL', async () => {
@@ -1585,6 +1604,7 @@ describe('Test handleCreatePayment', () => {
         1020,
         expect.anything(),
         undefined,
+        false,
       );
       expect(createCartUpdateActions).toHaveBeenCalledWith(expect.anything(), payment, 1020);
     });

@@ -32,6 +32,7 @@ export type TMethodObjectValueFormValues = {
   pricingConstraints?: TPricingConstraintItem[];
   displayCardComponent?: boolean;
   banktransferDueDate?: string;
+  manualCapture?: boolean;
 };
 
 export type TAvailabilityObjectValueFormValues = {

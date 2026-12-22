@@ -15,7 +15,12 @@ import Text from '@commercetools-uikit/text';
 import validate from './validate';
 import ToggleInput from '@commercetools-uikit/toggle-input';
 import Constraints from '@commercetools-uikit/constraints';
-import { SupportedPaymentMethods } from '../../types/app';
+import {
+  isManualCaptureEffective,
+  MANUAL_CAPTURE_REQUIRED_METHODS,
+  MANUAL_CAPTURE_SUPPORTED_METHODS,
+  SupportedPaymentMethods,
+} from '../../types/app';
 import FieldLabel from '@commercetools-uikit/field-label';
 
 type Formik = ReturnType<typeof useFormik>;
@@ -52,6 +57,10 @@ const MethodDetailsForm = (props: TCustomObjectDetailsFormProps) => {
   if (!props.initialValues) {
     return null;
   }
+
+  const isManualCaptureRequired = MANUAL_CAPTURE_REQUIRED_METHODS.includes(
+    formik.values.id
+  );
 
   const formElements = (
     <Spacings.Stack scale="l" alignItems="flex-start">
@@ -190,6 +199,34 @@ const MethodDetailsForm = (props: TCustomObjectDetailsFormProps) => {
             onChange={formik.handleChange}
             size="small"
             data-testid="display-card-component"
+          />
+        </Constraints.Horizontal>
+      )}
+
+      {MANUAL_CAPTURE_SUPPORTED_METHODS.includes(formik.values.id) && (
+        <Constraints.Horizontal>
+          <FieldLabel
+            title={intl.formatMessage(messages.fieldManualCapture)}
+            description={intl.formatMessage(
+              isManualCaptureRequired
+                ? messages.fieldManualCaptureRequired
+                : messages.fieldManualCaptureDescription
+            )}
+            htmlFor="manualCapture"
+          />
+          <ToggleInput
+            id="manualCapture"
+            name="manualCapture"
+            isChecked={isManualCaptureEffective(
+              formik.values.id,
+              formik.values.manualCapture
+            )}
+            isDisabled={props.isReadOnly || isManualCaptureRequired}
+            onChange={(event) =>
+              formik.setFieldValue('manualCapture', event.target.checked)
+            }
+            size="small"
+            data-testid="manual-capture"
           />
         </Constraints.Horizontal>
       )}

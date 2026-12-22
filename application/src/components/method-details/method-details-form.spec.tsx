@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import MethodDetailsForm from './method-details-form';
 import { TMethodObjectValueFormValues } from '../../types';
@@ -57,5 +57,48 @@ describe('MethodDetailsForm', () => {
     expect(
       screen.queryByTestId('banktransfer-due-date')
     ).not.toBeInTheDocument();
+  });
+
+  describe('manual capture toggle', () => {
+    const toggle = () =>
+      screen.queryByTestId('manual-capture') as HTMLInputElement | null;
+
+    test('is hidden for methods without manual capture', () => {
+      renderComponent({ initialValues: { ...initialValues, id: 'ideal' } });
+
+      expect(toggle()).not.toBeInTheDocument();
+    });
+
+    test.each(['riverty', 'billink'])('is on and locked for %s', (methodId) => {
+      renderComponent({ initialValues: { ...initialValues, id: methodId } });
+
+      expect(toggle()).toBeChecked();
+      expect(toggle()).toBeDisabled();
+    });
+
+    test('is off by default and can be switched on', async () => {
+      renderComponent();
+
+      expect(toggle()).not.toBeChecked();
+      expect(toggle()).toBeEnabled();
+
+      fireEvent.click(toggle() as HTMLInputElement);
+
+      await waitFor(() => expect(toggle()).toBeChecked());
+    });
+
+    test('shows the stored value', () => {
+      renderComponent({
+        initialValues: { ...initialValues, manualCapture: true },
+      });
+
+      expect(toggle()).toBeChecked();
+    });
+
+    test('is locked when read only', () => {
+      renderComponent({ isReadOnly: true });
+
+      expect(toggle()).toBeDisabled();
+    });
   });
 });
