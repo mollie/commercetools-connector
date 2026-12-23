@@ -95,6 +95,19 @@ export default defineMessages({
     defaultMessage:
       'Enable Mollie card components (0 = disabled or 1 = enabled)',
   },
+  fieldManualCapture: {
+    id: 'MethodDetails.fieldManualCapture',
+    defaultMessage: 'Manual capture',
+  },
+  fieldManualCaptureDescription: {
+    id: 'MethodDetails.fieldManualCaptureDescription',
+    defaultMessage:
+      'Only switch this on if your shop or ERP captures payments, otherwise the authorization expires. Applies only when the shop sends no captureMode.',
+  },
+  fieldManualCaptureRequired: {
+    id: 'MethodDetails.fieldManualCaptureRequired',
+    defaultMessage: 'Mollie supports only manual capture for this method.',
+  },
   fieldBanktransaferDueDate: {
     id: 'MethodDetails.fieldBanktransaferDueDate',
     defaultMessage: 'Banktransfer due date',
@@ -116,6 +129,11 @@ export default defineMessages({
     id: 'MethodDetails.fieldSurchargeRestrictionNotificationIn3',
     defaultMessage:
       'Payment surcharge for BNPL payment methods are restricted by law in the Netherlands.',
+  },
+  fieldSurchargeRestrictionNotificationNetherlands: {
+    id: 'MethodDetails.fieldSurchargeRestrictionNotificationNetherlands',
+    defaultMessage:
+      'Payment surcharge for BNPL payment methods is restricted by law in the Netherlands. No surcharge is applied to this method for NL.',
   },
   fieldSurchargeRestrictionNotificationAlma: {
     id: 'MethodDetails.fieldSurchargeRestrictionNotificationAlma',

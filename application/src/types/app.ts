@@ -79,6 +79,40 @@ export enum SupportedPaymentMethods {
   payconiq = 'payconiq',
   riverty = 'riverty',
   swish = 'swish',
+  billink = 'billink',
 }
 
 export const PaymentsWithResitrctedSurcharge = ['klarna', 'in3', 'alma'];
+
+export const PaymentsWithCountryRestrictedSurcharge: Record<string, string[]> =
+  {
+    riverty: ['NL'],
+    billink: ['NL'],
+  };
+
+export const isSurchargeRestrictedInCountry = (
+  methodId: string,
+  countryCode: string
+): boolean =>
+  PaymentsWithCountryRestrictedSurcharge[methodId]?.includes(countryCode) ??
+  false;
+
+export const MANUAL_CAPTURE_SUPPORTED_METHODS = [
+  'creditcard',
+  'klarna',
+  'riverty',
+  'billink',
+];
+
+export const MANUAL_CAPTURE_REQUIRED_METHODS = ['billink', 'riverty'];
+
+/**
+ * Whether the method defaults to manual capture when the request has no captureMode
+ */
+export const isManualCaptureEffective = (
+  methodId: string,
+  methodManualCapture?: boolean
+): boolean =>
+  MANUAL_CAPTURE_REQUIRED_METHODS.includes(methodId) ||
+  (MANUAL_CAPTURE_SUPPORTED_METHODS.includes(methodId) &&
+    methodManualCapture === true);

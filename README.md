@@ -27,6 +27,7 @@ We started 20 years ago when we launched a more direct, affordable way for compa
 - Making payments
 - Cancelations
 - Refunds
+- Captures of authorized payments, see [CaptureEndpoint.md](./docs/CaptureEndpoint.md)
 
 ## Prerequisite
 

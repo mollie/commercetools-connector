@@ -4,8 +4,11 @@ import {
   createMollieCreatePaymentParams,
   createMollieLineForAdditionalAmount,
   mapCommercetoolsPaymentCustomFieldsToMollieListParams,
+  isManualCaptureDefault,
+  resolveCaptureMode,
 } from '../../src/utils/map.utils';
 import { Cart, Payment } from '@commercetools/platform-sdk';
+import CustomError from '../../src/errors/custom.error';
 import { MethodEnum } from 'mollie-api-typescript/models';
 import {
   MOLLIE_SHIPPING_LINE_DESCRIPTION,
@@ -1351,6 +1354,114 @@ describe('createMollieCreatePaymentParams', () => {
         },
       ],
     });
+  });
+});
+
+describe('Test resolveCaptureMode', () => {
+  it.each(['billink', 'riverty'])('should use manual capture for %s when none or manual is requested', (method) => {
+    expect(resolveCaptureMode(method, undefined)).toBe('manual');
+    expect(resolveCaptureMode(method, '')).toBe('manual');
+    expect(resolveCaptureMode(method, 'manual')).toBe('manual');
+  });
+
+  it.each(['billink', 'riverty'])('should reject automatic capture for %s with a 400', (method) => {
+    expect(() => resolveCaptureMode(method, 'automatic')).toThrow(
+      expect.objectContaining({
+        statusCode: 400,
+        message: expect.stringContaining(`Payment method ${method} supports manual capture only`),
+      }),
+    );
+  });
+
+  it('should keep the requested capture mode for other methods', () => {
+    expect(resolveCaptureMode('creditcard', 'manual')).toBe('manual');
+    expect(resolveCaptureMode('creditcard', 'automatic')).toBe('automatic');
+    expect(resolveCaptureMode('ideal', undefined)).toBe('');
+    expect(resolveCaptureMode(null, undefined)).toBe('');
+  });
+});
+
+describe('Test resolveCaptureMode with a manual capture default', () => {
+  it('should use manual capture when the shop sends no captureMode', () => {
+    expect(resolveCaptureMode('creditcard', undefined, true)).toBe('manual');
+    expect(resolveCaptureMode('creditcard', '', true)).toBe('manual');
+  });
+
+  it('should keep the captureMode the shop sends', () => {
+    expect(resolveCaptureMode('creditcard', 'automatic', true)).toBe('automatic');
+    expect(resolveCaptureMode('creditcard', 'manual', false)).toBe('manual');
+  });
+
+  it('should keep rejecting automatic capture for billink', () => {
+    expect(() => resolveCaptureMode('billink', 'automatic', false)).toThrow(CustomError);
+  });
+});
+
+describe('Test isManualCaptureDefault', () => {
+  it.each([
+    ['creditcard', true, true],
+    ['klarna', true, true],
+    ['creditcard', false, false],
+    ['creditcard', undefined, false],
+    ['ideal', true, false],
+    ['paypal', true, false],
+    [null, true, false],
+  ])('method %s with method toggle %s should return %s', (method, toggle, expected) => {
+    expect(isManualCaptureDefault(method, toggle as boolean | undefined)).toBe(expected);
+  });
+});
+
+describe('Test createMollieCreatePaymentParams capture mode', () => {
+  const cart = { id: 'cart', customLineItems: [], shippingInfo: undefined } as unknown as Cart;
+
+  const buildPayment = (method: string, request: object): Payment =>
+    ({
+      id: 'payment-id',
+      version: 1,
+      createdAt: '2024-07-04T14:07:35.625Z',
+      lastModifiedAt: '2024-07-04T14:07:35.625Z',
+      amountPlanned: { type: 'centPrecision', currencyCode: 'EUR', centAmount: 1000, fractionDigits: 2 },
+      paymentStatus: {},
+      transactions: [],
+      interfaceInteractions: [],
+      paymentMethodInfo: { method },
+      custom: {
+        type: { typeId: 'type', id: 'sctm_payment' },
+        fields: { sctm_create_payment_request: JSON.stringify(request) },
+      },
+    }) as Payment;
+
+  it('should reject a billink payment when the shop sends automatic capture', () => {
+    expect(() =>
+      createMollieCreatePaymentParams(
+        buildPayment('billink', { description: 'Order', captureMode: 'automatic' }),
+        'https://example.com/webhook',
+        0,
+        cart,
+      ),
+    ).toThrow(CustomError);
+  });
+
+  it('should create a riverty payment with manual capture when the shop sends no capture mode', () => {
+    const params = createMollieCreatePaymentParams(
+      buildPayment('riverty', { description: 'Order' }),
+      'https://example.com/webhook',
+      0,
+      cart,
+    );
+
+    expect(params.captureMode).toBe('manual');
+  });
+
+  it('should not set a capture mode for other methods when the shop sends none', () => {
+    const params = createMollieCreatePaymentParams(
+      buildPayment('ideal', { description: 'Order' }),
+      'https://example.com/webhook',
+      0,
+      cart,
+    );
+
+    expect(params.captureMode).toBeUndefined();
   });
 });
 

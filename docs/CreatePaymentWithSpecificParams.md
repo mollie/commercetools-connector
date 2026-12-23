@@ -2,6 +2,8 @@
 
   * [Overview](#overview)
   * [Parameters map](#parameters-map)
+  * [Billink and Riverty](#billink-and-riverty)
+  * [Capture mode](#capture-mode)
   * [Representation: CommerceTools Payment](#representation-ct-payment)
   * [Creating commercetools actions from Mollie's response](#creating-commercetools-actions-from-mollies-response)
 
@@ -30,6 +32,25 @@ Refer to [CreatePayment.md#conditions](./CreatePayment.md#conditions)
 
 The others params which listed [here](https://docs.mollie.com/reference/create-payment) can be passed through the custom field of the Payment object name **sctm_create_payment_request** with exactly
 the same format like the field ``cardToken`` 
+
+<br />
+
+## Billink and Riverty
+
+- `captureMode`: omit it or send `"manual"`. `"automatic"` is rejected with a 400.
+- The payment ends in `authorized`. Capture it after shipping, see [CapturePayment.md](./CapturePayment.md).
+- `lines`: send the product lines. The connector adds the shipping and surcharge lines.
+- `billingAddress`: `familyName`, `streetAndNumber`, `postalCode`, `city`, `country`, `email`. Riverty also needs `givenName`.
+- No surcharge is applied when `billingCountry` in **sctm_payment_methods_request** or `billingAddress.country` is NL.
+- Activate the method on your Mollie profile. Countries and amount limits: [Billink](https://docs.mollie.com/docs/billink), [Riverty](https://docs.mollie.com/docs/riverty).
+
+<br />
+
+## Capture mode
+
+- A `captureMode` in the request is always used (except `"automatic"` for Billink and Riverty, see above).
+- Without `captureMode`, the "Manual capture" toggle of the method in the Mollie app of the Merchant Center decides. It is available for card and Klarna payments and off by default.
+- Capture manual payments after shipping, see [CaptureEndpoint.md](./CaptureEndpoint.md).
 
 <br />
 

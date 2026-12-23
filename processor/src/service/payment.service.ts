@@ -4,6 +4,7 @@ import { CaptureResponse, MethodEnum, MethodResponse, PaymentResponseStatus } fr
 import {
   createCartUpdateActions,
   createMollieCreatePaymentParams,
+  isManualCaptureDefault,
   mapCommercetoolsPaymentCustomFieldsToMollieListParams,
 } from '../utils/map.utils';
 import {
@@ -79,6 +80,7 @@ import {
 import {
   calculateTotalSurchargeAmount,
   convertCentToEUR,
+  isSurchargeRestricted,
   parseStringToJsonObject,
   roundSurchargeAmountToCent,
   sortTransactionsByLatestCreationTime,
@@ -171,6 +173,15 @@ const getBillingCountry = (ctPayment: Payment): string | undefined => {
   return requestField ? JSON.parse(requestField).billingCountry : undefined;
 };
 
+const getCreatePaymentBillingCountry = (ctPayment: Payment): string | undefined => {
+  const requestField = ctPayment.custom?.fields?.[CustomFields.createPayment.request];
+  try {
+    return requestField ? JSON.parse(requestField)?.billingAddress?.country : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 const filterMethodsByPricingConstraints = (
   methods: CustomMethod[],
   configObjects: CustomObject[],
@@ -186,7 +197,9 @@ const filterMethodsByPricingConstraints = (
     });
 
     if (pricingConstraint) {
-      const surchargeAmount = calculateTotalSurchargeAmount(ctPayment, pricingConstraint.surchargeCost);
+      const surchargeAmount = isSurchargeRestricted(item.value.id, billingCountry)
+        ? 0
+        : calculateTotalSurchargeAmount(ctPayment, pricingConstraint.surchargeCost);
       const amountIncludedSurcharge = amount + surchargeAmount;
 
       if (
@@ -516,12 +529,24 @@ export const handleCreatePayment = async (ctPayment: Payment): Promise<Controlle
   });
 
   logger.debug(`SCTM - handleCreatePayment - Calculating total surcharge amount`);
-  const surchargeAmountInCent = pricingConstraint
-    ? roundSurchargeAmountToCent(
-        calculateTotalSurchargeAmount(ctPayment, pricingConstraint.surchargeCost),
-        ctPayment.amountPlanned.fractionDigits,
-      )
-    : 0;
+  const billingAddressCountry = getCreatePaymentBillingCountry(ctPayment);
+  const surchargeRestricted =
+    isSurchargeRestricted(method, billingCountry) || isSurchargeRestricted(method, billingAddressCountry);
+  if (surchargeRestricted) {
+    logger.debug(
+      `SCTM - handleCreatePayment - Surcharge is not applied for payment method ${method}, billing country ${billingCountry}, billing address country ${billingAddressCountry}`,
+    );
+  }
+
+  const surchargeAmountInCent =
+    pricingConstraint && !surchargeRestricted
+      ? roundSurchargeAmountToCent(
+          calculateTotalSurchargeAmount(ctPayment, pricingConstraint.surchargeCost),
+          ctPayment.amountPlanned.fractionDigits,
+        )
+      : 0;
+
+  const defaultManualCapture = isManualCaptureDefault(method, paymentMethodConfig.value?.manualCapture);
 
   const paymentParams = createMollieCreatePaymentParams(
     ctPayment,
@@ -529,6 +554,7 @@ export const handleCreatePayment = async (ctPayment: Payment): Promise<Controlle
     surchargeAmountInCent,
     cart,
     banktransferDueDate,
+    defaultManualCapture,
   );
 
   let molliePayment;

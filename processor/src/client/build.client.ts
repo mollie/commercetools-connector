@@ -15,3 +15,14 @@ export const createClient = () =>
     .withHttpMiddleware(httpMiddlewareOptions)
     .withUserAgentMiddleware(userAgentMiddlewareOptions)
     .build();
+
+/**
+ * Create a client that uses the caller's access token.
+ */
+export const createClientWithToken = (accessToken: string) =>
+  new ClientBuilder()
+    .withProjectKey(readConfiguration().commerceTools.projectKey)
+    .withExistingTokenFlow(`Bearer ${accessToken}`, { force: true })
+    .withHttpMiddleware(httpMiddlewareOptions)
+    .withUserAgentMiddleware(userAgentMiddlewareOptions)
+    .build();

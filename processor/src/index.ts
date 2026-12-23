@@ -1,19 +1,9 @@
 import * as dotenv from 'dotenv';
 dotenv.config();
 
-import express, { Express } from 'express';
-import bodyParser from 'body-parser';
-
-// Import routes
-import ProcessorRoutes from './routes/processor.route';
-import WebhookRoutes from './routes/webhook.route';
-import ApplicationRoutes from './routes/application.route';
-
-// Import logger
+import { createApp } from './app';
 import { logger } from './utils/logger.utils';
-
 import { readConfiguration } from './utils/config.utils';
-import { errorMiddleware } from './middleware/error.middleware';
 
 // Read env variables
 const configuration = readConfiguration();
@@ -24,21 +14,7 @@ if (configuration.commerceTools.authMode === '0') {
 
 const PORT = 8080;
 
-// Create the express app
-const app: Express = express();
-app.disable('x-powered-by');
-
-// Define configurations
-app.use(bodyParser.json());
-app.use(bodyParser.urlencoded({ extended: true }));
-
-// Define routes
-app.use('/processor', ProcessorRoutes);
-app.use('/webhook', WebhookRoutes);
-app.use('/application', ApplicationRoutes);
-
-// Global error handler
-app.use(errorMiddleware);
+const app = createApp();
 
 // Listen the application
 const server = app.listen(PORT, () => {
