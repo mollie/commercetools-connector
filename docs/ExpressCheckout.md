@@ -81,7 +81,7 @@ The first paid payment of the cart wins. A payment paid later is booked on its o
 
 The webhook
 
-- writes email and addresses to the cart and removes `mollie-surcharge-line-item`, then sets the shipping method in a separate update. Without a billing address (PayPal) the shipping address is used. Skipped when another payment of the cart is already paid,
+- writes email and addresses to the cart and removes `mollie-surcharge-line-item`, then sets the shipping method in a separate update. Google Pay sends a billing address; without one (PayPal) the shipping address is used. Skipped when another payment of the cart is already paid,
 - sets `amountPlanned` to the paid amount and `paymentMethodInfo.method` to the wallet or Mollie method,
 - adds a `Charge` transaction (`Authorization` for manual capture) with `interactionId` = Mollie payment id.
 
@@ -94,6 +94,8 @@ Instead of failing, the webhook records problems as interface interactions on th
 | expressAmountMismatch    | Cart total after the write back differs from the paid amount                                                                      |
 | expressWriteBackFailed   | The cart could not be updated. `step`: `customerData` or `shippingMethod`; without `step` the cart is missing or not active       |
 | expressUnreadableSession | `sctm_express_session_response` could not be parsed. No transaction is added; book or refund manually                             |
+
+Merchants find these flags in the Merchant Center under the payment's interface interactions. A duplicate payment is booked, so a `Refund` transaction refunds it. A stale or unreadable payment has no transaction; refund it in the Mollie dashboard.
 
 **Apple Pay**
 
