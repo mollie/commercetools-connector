@@ -1,4 +1,4 @@
-import { getCartFromPayment, updateCart } from './../../src/commercetools/cart.commercetools';
+import { findCartWithPayments, getCartFromPayment, updateCart } from './../../src/commercetools/cart.commercetools';
 import { afterEach, describe, expect, jest, it } from '@jest/globals';
 import { Cart, CartUpdateAction } from '@commercetools/platform-sdk';
 import { createApiRoot } from '../../src/client/create.client';
@@ -13,6 +13,38 @@ const cart: Cart = {
 jest.mock('../../src/client/create.client', () => ({
   createApiRoot: jest.fn(),
 }));
+
+const mockCartQuery = (results: Cart[]) => {
+  const getCarts = jest.fn();
+  (createApiRoot as jest.Mock).mockReturnValue({ carts: jest.fn().mockReturnValue({ get: getCarts }) });
+  getCarts.mockReturnValue({ execute: jest.fn().mockReturnValue({ body: { results } }) });
+
+  return getCarts;
+};
+
+describe('Test findCartWithPayments', () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('should query the cart with its payments expanded', async () => {
+    const getCarts = mockCartQuery([cart]);
+
+    expect(await findCartWithPayments('test-payment-id')).toStrictEqual(cart);
+    expect(getCarts).toHaveBeenCalledWith({
+      queryArgs: {
+        where: 'paymentInfo(payments(id= "test-payment-id"))',
+        expand: ['paymentInfo.payments[*]'],
+      },
+    });
+  });
+
+  it('should return undefined when the payment is on no cart', async () => {
+    mockCartQuery([]);
+
+    expect(await findCartWithPayments('test-payment-id')).toBeUndefined();
+  });
+});
 
 describe('Test getCartFromPayment', () => {
   afterEach(() => {

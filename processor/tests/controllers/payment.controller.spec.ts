@@ -16,6 +16,7 @@ import { CancelStatusText, ConnectorActions, CustomFields as CustomFieldName } f
 import { validateCommerceToolsPaymentPayload } from '../../src/validators/payment.validators';
 import SkipError from '../../src/errors/skip.error';
 import { logger } from '../../src/utils/logger.utils';
+import { handleCreateExpressSession } from '../../src/service/express.service';
 
 jest.mock('../../src/service/payment.service', () => ({
   handleListPaymentMethodsByPayment: jest.fn(),
@@ -25,6 +26,10 @@ jest.mock('../../src/service/payment.service', () => ({
   handleGetApplePaySession: jest.fn(),
   handleCancelPayment: jest.fn(),
   handleCapturePayment: jest.fn(),
+}));
+
+jest.mock('../../src/service/express.service', () => ({
+  handleCreateExpressSession: jest.fn(),
 }));
 
 jest.mock('../../src/validators/payment.validators.ts', () => ({
@@ -460,6 +465,36 @@ describe('Test payment.controller.ts', () => {
     expect(response?.actions?.[0].action).toBe('setCustomField');
     expect(handleGetApplePaySession).toBeCalledTimes(1);
     expect(handleGetApplePaySession).toReturnWith(handleGetApplePaySessionResponse);
+    expect(handleCreatePayment).toBeCalledTimes(0);
+  });
+
+  test('call handleCreateExpressSession with valid object reference', async () => {
+    mockAction = 'Update' as string;
+    mockResource = {
+      typeId: 'payment',
+      obj: {
+        amountPlanned: { centAmount: 1000, currencyCode: 'EUR', fractionDigits: 2, type: 'centPrecision' },
+        paymentMethodInfo: { paymentInterface: 'mollie' },
+        custom: {
+          fields: {
+            sctm_express_session_request: '{"description":"Order","redirectUrl":"https://shop.test","lines":[]}',
+          },
+        } as unknown as CustomFields,
+      } as unknown as Payment,
+    } as unknown as PaymentReference;
+
+    const expressResponse = {
+      statusCode: 201,
+      actions: [{ action: 'setCustomField', name: 'sctm_express_session_request', value: '' }],
+    };
+
+    (handleCreateExpressSession as jest.Mock).mockReturnValue(expressResponse);
+    (determinePaymentAction as jest.Mock).mockReturnValue(ConnectorActions.CreateExpressSession);
+
+    const response = await paymentController(mockAction, mockResource);
+
+    expect(response).toEqual(expressResponse);
+    expect(handleCreateExpressSession).toBeCalledTimes(1);
     expect(handleCreatePayment).toBeCalledTimes(0);
   });
 

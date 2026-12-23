@@ -8,6 +8,7 @@ import bodyParser from 'body-parser';
 import ProcessorRoutes from './routes/processor.route';
 import WebhookRoutes from './routes/webhook.route';
 import ApplicationRoutes from './routes/application.route';
+import ExpressRoutes from './routes/express.route';
 
 // Import logger
 import { logger } from './utils/logger.utils';
@@ -36,6 +37,7 @@ app.use(bodyParser.urlencoded({ extended: true }));
 app.use('/processor', ProcessorRoutes);
 app.use('/webhook', WebhookRoutes);
 app.use('/application', ApplicationRoutes);
+app.use('/express', ExpressRoutes);
 
 // Global error handler
 app.use(errorMiddleware);

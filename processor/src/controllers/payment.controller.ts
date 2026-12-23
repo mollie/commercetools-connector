@@ -9,6 +9,7 @@ import {
   handlePaymentCancelRefund,
   handleCapturePayment,
 } from '../service/payment.service';
+import { handleCreateExpressSession } from '../service/express.service';
 import { PaymentReference, Payment } from '@commercetools/platform-sdk';
 import { ConnectorActions } from '../utils/constant.utils';
 import { validateCommerceToolsPaymentPayload } from '../validators/payment.validators';
@@ -67,6 +68,9 @@ export const paymentController = async (
     case ConnectorActions.CapturePayment:
       logger.debug('SCTM - payment processing - paymentController - capturePayment');
       return await handleCapturePayment(ctPayment);
+    case ConnectorActions.CreateExpressSession:
+      logger.debug('SCTM - payment processing - paymentController - createExpressSession');
+      return await handleCreateExpressSession(ctPayment);
     default:
       logger.debug('SCTM - payment processing - paymentController - No payment actions matched');
       throw new SkipError('No payment actions matched');

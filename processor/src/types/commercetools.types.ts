@@ -1,4 +1,4 @@
-import { ConnectorActions } from '../utils/constant.utils';
+import { ConnectorActions, ExpressInterfaceInteractionTypes } from '../utils/constant.utils';
 import { Transaction } from '@commercetools/platform-sdk';
 
 export enum CTEnumErrors {
@@ -74,7 +74,9 @@ export type CTTransaction = {
 };
 
 export type CreateInterfaceInteractionParams = {
-  sctm_action_type: ConnectorActions;
+  sctm_action_type:
+    | ConnectorActions
+    | (typeof ExpressInterfaceInteractionTypes)[keyof typeof ExpressInterfaceInteractionTypes];
   sctm_request: string;
   sctm_response: string;
   sctm_id?: string;

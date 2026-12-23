@@ -80,6 +80,30 @@ const paymentFieldDefinitions: FieldDefinition[] = [
     },
     inputHint: 'MultiLine',
   },
+  {
+    name: CustomFields.express.session.request,
+    label: {
+      en: 'The request object for creating a Mollie Express session',
+      de: 'Das Anfrageobjekt für die Erstellung einer Mollie Express-Session',
+    },
+    required: false,
+    type: {
+      name: 'String',
+    },
+    inputHint: 'MultiLine',
+  },
+  {
+    name: CustomFields.express.session.response,
+    label: {
+      en: 'The response object holding the Mollie Express session',
+      de: 'Das Antwortobjekt zur Speicherung der Mollie Express-Session',
+    },
+    required: false,
+    type: {
+      name: 'String',
+    },
+    inputHint: 'MultiLine',
+  },
 ];
 
 export async function checkIfCustomTypeExistsByKey(typeKey: string): Promise<Type | null> {
