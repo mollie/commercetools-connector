@@ -30,6 +30,8 @@ Content-Type: application/json
 
 `{processorUrl}` is the processor URL without the `/processor` path, `{paymentId}` the ID of the commercetools payment. `description` is optional.
 
+Keep `{processorUrl}` in the shop's configuration. A redeploy of the deployment keeps the URL, but a new installation gets a new one, for example when an update changes `connect.yaml`. Update the configuration after such an update, otherwise captures fail.
+
 To capture an order, use the payment in `paymentInfo.payments` of the order whose `Authorization` transaction is `Success`. An order can hold more payments, for example failed attempts.
 
 ## Responses
