@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## v2.2.0
+
+Added
+
+- After a deployment, the post-deploy script points the webhook URL of open Mollie payments to the new deployment and pulls the current status of payments whose webhooks went to the old one. See [Updating the connector](./docs/UpdatingTheConnector.md).
+- Before a refund, capture or cancellation, the connector points the payment's webhook URL to the current deployment if it points elsewhere.
+
+Fixed
+
+- Undeploying an old deployment after installing a new one no longer deletes the new deployment's payment API extension. The pre-undeploy script only deletes the extension if it points to its own `CONNECT_SERVICE_URL`.
+
 ## v2.1.0
 
 Added

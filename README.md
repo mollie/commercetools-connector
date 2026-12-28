@@ -58,6 +58,8 @@ The processor responsible for two disimilar tasks:
 
   - Follow this instruction for how to configure this service.
 
+  Mollie calls the webhook URL stored on each payment. Before an update that needs a new installation, read [Updating the connector](./docs/UpdatingTheConnector.md).
+
 The processor sets the `User-Agent` header of every Mollie API call to `ShopmacherCommercetoolsMollieConnector/<version>` followed by the Mollie partner ID `uap/NJTCs6RvSnqbvawh`. `<version>` is the `version` in `processor/package.json`. Calls made through the Mollie Node.js client also carry the Node.js and client versions.
 
 ## 🤝 Contributing

@@ -65,7 +65,7 @@ Both scripts read the environment variables listed in [.env.example](https://git
 
 ### Install Connector Configurations
 
-Creates or replaces the payment API extension `sctm-payment-create-update-extension` and creates or updates the custom types for payment, transaction and interface interaction.
+Creates or replaces the payment API extension `sctm-payment-create-update-extension` and creates or updates the custom types for payment, transaction and interface interaction. It then points the webhook URL of open Mollie payments to `CONNECT_SERVICE_URL`, see [Updating the connector](./UpdatingTheConnector.md#webhook-url-of-existing-payments).
 
 ```bash
 docker run --rm --env-file .env -e CONNECT_SERVICE_URL="https://your-connector-host/processor" your-image-name npm run connector:post-deploy
@@ -80,7 +80,9 @@ Run the script after the first deployment and again after every connector upgrad
 Deletes the payment API extension `sctm-payment-create-update-extension`. Custom types and the data stored in them stay in your project.
 
 ```bash
-docker run --rm --env-file .env your-image-name npm run connector:pre-undeploy
+docker run --rm --env-file .env -e CONNECT_SERVICE_URL="https://your-connector-host/processor" your-image-name npm run connector:pre-undeploy
 ```
+
+With `CONNECT_SERVICE_URL` set, the script keeps the extension if it points to another host. Without it, the script deletes the extension whatever host it points to.
 
 Both scripts exit with code 1 and print the reason (`Post-deploy failed: ...` or `Pre-undeploy failed: ...`) if they fail.
