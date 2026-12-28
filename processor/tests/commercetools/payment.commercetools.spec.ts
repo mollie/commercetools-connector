@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, jest } from '@jest/globals';
-import { getPaymentByMolliePaymentId, updatePayment } from '../../src/commercetools/payment.commercetools';
+import {
+  getPaymentByMolliePaymentId,
+  getPaymentsWithOpenTransactions,
+  updatePayment,
+} from '../../src/commercetools/payment.commercetools';
 import { Payment, PaymentUpdateAction } from '@commercetools/platform-sdk';
 import { createApiRoot } from '../../src/client/create.client';
 import { logger } from '../../src/utils/logger.utils';
@@ -196,5 +200,56 @@ describe('Test payment.commercetools', () => {
       expect(logger.error).toHaveBeenCalledTimes(1);
       expect(logger.error).toHaveBeenCalledWith('Error in updatePayment', { message: 'Error' });
     }
+  });
+
+  it('getPaymentsWithOpenTransactions should query payments with open transactions sorted by id', async () => {
+    const getPayments = jest.fn();
+
+    (createApiRoot as jest.Mock).mockReturnValue({
+      payments: jest.fn().mockReturnValue({
+        get: getPayments,
+      }),
+    });
+
+    getPayments.mockReturnValue({
+      execute: jest.fn().mockReturnValue({ body: { results: [CTPayment] } }),
+    });
+
+    const result = await getPaymentsWithOpenTransactions(100);
+
+    expect(getPayments).toHaveBeenCalledWith({
+      queryArgs: {
+        where: 'transactions(state="Initial" or state="Pending")',
+        sort: 'id asc',
+        limit: 100,
+        withTotal: false,
+      },
+    });
+    expect(result).toStrictEqual([CTPayment]);
+  });
+
+  it('getPaymentsWithOpenTransactions should continue after the given id', async () => {
+    const getPayments = jest.fn();
+
+    (createApiRoot as jest.Mock).mockReturnValue({
+      payments: jest.fn().mockReturnValue({
+        get: getPayments,
+      }),
+    });
+
+    getPayments.mockReturnValue({
+      execute: jest.fn().mockReturnValue({ body: { results: [] } }),
+    });
+
+    await getPaymentsWithOpenTransactions(50, 'payment-id');
+
+    expect(getPayments).toHaveBeenCalledWith({
+      queryArgs: {
+        where: 'transactions(state="Initial" or state="Pending") and id > "payment-id"',
+        sort: 'id asc',
+        limit: 50,
+        withTotal: false,
+      },
+    });
   });
 });

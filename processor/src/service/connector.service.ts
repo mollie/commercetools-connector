@@ -8,13 +8,31 @@ import {
   createCustomPaymentInterfaceInteractionType,
   createCustomTransactionType,
 } from '../commercetools/customFields.commercetools';
+import { migrateWebhookUrls } from './webhookMigration.service';
+import { createWebhookUrl } from '../utils/map.utils';
 import { logger } from '../utils/logger.utils';
+import { toErrorLog } from '../utils/error.utils';
 
 export const createExtensionAndCustomFields = async (extensionUrl: string): Promise<void> => {
   await createPaymentExtension(extensionUrl);
   await createCustomPaymentType();
   await createCustomPaymentInterfaceInteractionType();
   await createCustomTransactionType();
+};
+
+/**
+ * Moves the webhook URL of open Mollie payments to this deployment. Runs after a deployment, so payments
+ * created by an earlier installation keep receiving status updates. Never throws: a failed migration must
+ * not fail the deployment.
+ *
+ * @param {string} extensionUrl - The URL of this deployment's payment API extension.
+ */
+export const migrateWebhookUrlsToDeployment = async (extensionUrl: string): Promise<void> => {
+  try {
+    await migrateWebhookUrls(createWebhookUrl(extensionUrl));
+  } catch (error: unknown) {
+    logger.error('SCTM - migrateWebhookUrlsToDeployment - Webhook URL migration failed', toErrorLog(error));
+  }
 };
 
 /**

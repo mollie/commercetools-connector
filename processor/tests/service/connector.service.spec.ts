@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { Extension } from '@commercetools/platform-sdk';
-import { removeExtension } from '../../src/service/connector.service';
+import { migrateWebhookUrlsToDeployment, removeExtension } from '../../src/service/connector.service';
 import { deletePaymentExtension, getPaymentExtension } from '../../src/commercetools/extensions.commercetools';
+import { migrateWebhookUrls } from '../../src/service/webhookMigration.service';
 import { logger } from '../../src/utils/logger.utils';
 
 jest.mock('../../src/commercetools/extensions.commercetools', () => ({
@@ -16,6 +17,10 @@ jest.mock('../../src/commercetools/customFields.commercetools', () => ({
   createCustomTransactionType: jest.fn(),
 }));
 
+jest.mock('../../src/service/webhookMigration.service', () => ({
+  migrateWebhookUrls: jest.fn(),
+}));
+
 const OWN_URL = 'https://service-own.europe-west1.gcp.commercetools.app/processor';
 const OTHER_URL = 'https://service-other.europe-west1.gcp.commercetools.app/processor';
 
@@ -25,6 +30,30 @@ const extension = (url: string) =>
     version: 1,
     destination: { type: 'HTTP', url },
   }) as unknown as Extension;
+
+describe('Test migrateWebhookUrlsToDeployment', () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('should migrate to the webhook URL of the deployment', async () => {
+    await migrateWebhookUrlsToDeployment(OWN_URL);
+
+    expect(migrateWebhookUrls).toHaveBeenCalledWith('https://service-own.europe-west1.gcp.commercetools.app/webhook');
+  });
+
+  it('should log and not throw when the migration fails', async () => {
+    (migrateWebhookUrls as jest.Mock).mockImplementationOnce(() => {
+      throw new Error('commercetools down');
+    });
+
+    await expect(migrateWebhookUrlsToDeployment(OWN_URL)).resolves.toBeUndefined();
+    expect(logger.error).toHaveBeenCalledWith(
+      'SCTM - migrateWebhookUrlsToDeployment - Webhook URL migration failed',
+      expect.anything(),
+    );
+  });
+});
 
 describe('Test removeExtension', () => {
   afterEach(() => {

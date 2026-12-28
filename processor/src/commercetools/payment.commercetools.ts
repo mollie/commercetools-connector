@@ -46,3 +46,28 @@ export async function updatePayment(payment: Payment, updateActions: PaymentUpda
     throw new CustomError(error.status, error.message);
   }
 }
+
+/**
+ * Reads one page of payments that still have a transaction in state Initial or Pending, sorted by ID.
+ *
+ * @param {number} limit - The page size.
+ * @param {string} [afterId] - Only payments with an ID greater than this one, for cursor pagination.
+ * @return {Promise<Payment[]>} The payments of the page.
+ */
+export async function getPaymentsWithOpenTransactions(limit: number, afterId?: string): Promise<Payment[]> {
+  const openTransactions = 'transactions(state="Initial" or state="Pending")';
+
+  const response = await createApiRoot()
+    .payments()
+    .get({
+      queryArgs: {
+        where: afterId ? `${openTransactions} and id > "${afterId}"` : openTransactions,
+        sort: 'id asc',
+        limit,
+        withTotal: false,
+      },
+    })
+    .execute();
+
+  return response.body.results;
+}

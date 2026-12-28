@@ -102,7 +102,7 @@ const getShippingPrice = (cart: Cart) => {
   };
 };
 
-const createWebhookUrl = (extensionUrl: string): string => {
+export const createWebhookUrl = (extensionUrl: string): string => {
   return new URL(extensionUrl).origin + '/webhook';
 };
 
