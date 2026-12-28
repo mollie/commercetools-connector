@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## v2.0.0
 
+Added
+
+- After a deployment, the post-deploy script points the webhook URL of open Mollie payments to the new deployment and pulls the current status of payments whose webhooks went to the old one. See [Updating the connector](./docs/UpdatingTheConnector.md).
+- Before a refund, capture or cancellation, the connector points the payment's webhook URL to the current deployment if it points elsewhere.
+
 Changed
 
 - Reduced log output to identifiers
@@ -32,6 +37,7 @@ Fixed
 
 - Cancelling an authorized Klarna payment returns an error when Mollie rejects the release of the authorization. Previously, the connector ignored the Mollie error.
 - `GET /application/methods` returns HTTP 400 when Mollie returns an error. Previously, it returned HTTP 200 with the Mollie error body.
+- Undeploying an old deployment after installing a new one no longer deletes the new deployment's payment API extension. The pre-undeploy script only deletes the extension if it points to its own `CONNECT_SERVICE_URL`.
 
 ## v1.4.5
 

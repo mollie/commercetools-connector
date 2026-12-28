@@ -33,3 +33,5 @@ Contributing by following these steps:
 1. Create and check out a new branch off main and make your necessary change here. The branch name should have a specific prefix depends on the purpose, e.g: `bugfix/`, `feat/`
 2. Bump [version](https://semver.org/) on npm package (in /processor). Commit changes on the above branch.
 3. Create PR and wait for the approval from the development team.
+
+A change to the applications in `connect.yaml` means that existing deployments cannot be redeployed and need a new installation with a new URL. Say so in the `CHANGELOG.md` entry of the version and check that [Updating the connector](../UpdatingTheConnector.md) still holds.
