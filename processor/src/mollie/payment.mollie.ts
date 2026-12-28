@@ -63,6 +63,33 @@ export const getPaymentById = async (paymentId: string): Promise<Payment> => {
 };
 
 /**
+ * Sets the webhook URL of an existing Mollie payment.
+ *
+ * @param {string} paymentId - The ID of the Mollie payment.
+ * @param {string} webhookUrl - The webhook URL Mollie calls for status changes of this payment.
+ * @return {Promise<Payment>} A promise that resolves to the updated Payment object.
+ */
+export const updatePaymentWebhookUrl = async (paymentId: string, webhookUrl: string): Promise<Payment> => {
+  try {
+    return await initMollieClient().payments.update(paymentId, { webhookUrl });
+  } catch (error: unknown) {
+    let errorMessage;
+
+    if (error instanceof MollieApiError) {
+      errorMessage = `SCTM - updatePaymentWebhookUrl - error: ${error.message}, field: ${error.field}`;
+    } else {
+      errorMessage = `SCTM - updatePaymentWebhookUrl - Failed to update payment with unknown errors`;
+    }
+
+    logger.error(errorMessage, {
+      error: toErrorLog(error),
+    });
+
+    throw new CustomError(400, errorMessage);
+  }
+};
+
+/**
  * Retrieves a list of payment methods using the provided options.
  *
  * @param {MethodsListParams} options - The parameters for listing payment methods.

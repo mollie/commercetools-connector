@@ -59,11 +59,16 @@ import { getCartFromPayment, updateCart } from '../../src/commercetools/cart.com
 import { calculateTotalSurchargeAmount } from '../../src/utils/app.utils';
 import { removeCartMollieCustomLineItem } from '../../src/service/cart.service';
 import { CreateCaptureParameters } from '../../src/types/mollie.types';
+import { ensureCurrentWebhookUrl } from '../../src/service/webhookUrl.service';
 
 const uuid = '5c8b0375-305a-4f19-ae8e-07806b101999';
 jest.mock('node:crypto', () => ({
   ...jest.requireActual<typeof import('node:crypto')>('node:crypto'),
   randomUUID: () => uuid,
+}));
+
+jest.mock('../../src/service/webhookUrl.service', () => ({
+  ensureCurrentWebhookUrl: jest.fn(),
 }));
 
 jest.mock('../../src/commercetools/extensions.commercetools', () => ({
@@ -1516,6 +1521,7 @@ describe('Test handleCreateRefund', () => {
 
     expect(createPaymentRefund).toBeCalledTimes(1);
     expect(createPaymentRefund).toBeCalledWith(paymentCreateRefundParams);
+    expect(ensureCurrentWebhookUrl).toBeCalledWith(paymentCreateRefundParams.paymentId);
     expect(result.statusCode).toBe(201);
     expect(result.actions).toStrictEqual([
       {
@@ -1623,6 +1629,7 @@ describe('Test handleCreateRefund', () => {
 
     expect(createPaymentRefund).toBeCalledTimes(1);
     expect(createPaymentRefund).toBeCalledWith(paymentCreateRefundParams);
+    expect(ensureCurrentWebhookUrl).toBeCalledWith(paymentCreateRefundParams.paymentId);
     expect(result.statusCode).toBe(201);
     expect(result.actions).toStrictEqual([
       {
@@ -1737,6 +1744,7 @@ describe('Test handleCreateRefund', () => {
 
     expect(createPaymentRefund).toBeCalledTimes(1);
     expect(createPaymentRefund).toBeCalledWith(paymentCreateRefundParams);
+    expect(ensureCurrentWebhookUrl).toBeCalledWith(paymentCreateRefundParams.paymentId);
     expect(result.statusCode).toBe(201);
     expect(result.actions).toStrictEqual([
       {
@@ -2757,6 +2765,7 @@ describe('Test handleCancelPayment', () => {
     expect(getPaymentById).toBeCalledWith(CTPayment.transactions[0].interactionId);
     expect(cancelPayment).toBeCalledTimes(1);
     expect(cancelPayment).toBeCalledWith(molliePayment.id);
+    expect(ensureCurrentWebhookUrl).toBeCalledWith(molliePayment);
 
     expect(removeCartMollieCustomLineItem).toBeCalledTimes(1);
 
@@ -2807,6 +2816,7 @@ describe('Test handleCancelPayment', () => {
     expect(getPaymentById).toBeCalledWith(CTPayment.transactions[0].interactionId);
     expect(releaseAuthorizationPayment).toBeCalledTimes(1);
     expect(releaseAuthorizationPayment).toBeCalledWith(molliePayment.id);
+    expect(ensureCurrentWebhookUrl).toBeCalledWith(molliePayment);
 
     expect(actual).toEqual({
       statusCode: 200,
@@ -3173,6 +3183,7 @@ describe('Test handleGetApplePaySession', () => {
       expect(getPaymentById).toBeCalledWith(CTPayment.transactions[0].interactionId);
       expect(createCapturePayment).toBeCalledTimes(1);
       expect(createCapturePayment).toBeCalledWith(createCaptureParams);
+      expect(ensureCurrentWebhookUrl).toBeCalledWith(molliePayment);
 
       expect(actual).toEqual({
         statusCode: 200,

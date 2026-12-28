@@ -8,6 +8,7 @@ import {
   getApplePaySession,
   releaseAuthorizationPayment,
   getAllPaymentMethods,
+  updatePaymentWebhookUrl,
 } from '../../src/mollie/payment.mollie';
 import { Locale, MethodInclude, MollieApiError, PaymentCreateParams } from '@mollie/api-client';
 import { logger } from '../../src/utils/logger.utils';
@@ -21,6 +22,7 @@ const mockPaymentsCreate = jest.fn();
 const mockPaymentsGet = jest.fn();
 const mockPaymentsList = jest.fn();
 const mockPaymentCancel = jest.fn();
+const mockPaymentsUpdate = jest.fn();
 const mockPaymentReleaseAuthorization = jest.fn();
 const mockRequestPaymentSession = jest.fn();
 
@@ -30,6 +32,7 @@ jest.mock('../../src/client/mollie.client', () => ({
       create: mockPaymentsCreate,
       get: mockPaymentsGet,
       cancel: mockPaymentCancel,
+      update: mockPaymentsUpdate,
       releaseAuthorization: mockPaymentReleaseAuthorization,
     },
     methods: {
@@ -808,5 +811,47 @@ describe('releaseAuthorizationPayment', () => {
     expect(error).toBeInstanceOf(CustomError);
     expect((error as CustomError).statusCode).toBe(400);
     expect((error as CustomError).message).toBe(errorMessage);
+  });
+});
+
+describe('updatePaymentWebhookUrl', () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('should call payments.update with the webhook URL', async () => {
+    const payment = { id: 'tr_WDqYK6vllg', webhookUrl: 'https://new.example.com/webhook' };
+    (mockPaymentsUpdate as jest.Mock).mockReturnValueOnce(payment);
+
+    const result = await updatePaymentWebhookUrl('tr_WDqYK6vllg', 'https://new.example.com/webhook');
+
+    expect(mockPaymentsUpdate).toHaveBeenCalledTimes(1);
+    expect(mockPaymentsUpdate).toHaveBeenCalledWith('tr_WDqYK6vllg', { webhookUrl: 'https://new.example.com/webhook' });
+    expect(result).toStrictEqual(payment);
+  });
+
+  it('should throw a CustomError with the Mollie error detail', async () => {
+    const mollieApiError = new MollieApiError('Something wrong happened', { field: 'webhookUrl' });
+    (mockPaymentsUpdate as jest.Mock).mockImplementationOnce(() => {
+      throw mollieApiError;
+    });
+
+    await expect(updatePaymentWebhookUrl('tr_WDqYK6vllg', 'https://new.example.com/webhook')).rejects.toThrow(
+      CustomError,
+    );
+    expect(logger.error).toHaveBeenCalledWith(
+      'SCTM - updatePaymentWebhookUrl - error: Something wrong happened, field: webhookUrl',
+      { error: { message: 'Something wrong happened', field: 'webhookUrl' } },
+    );
+  });
+
+  it('should throw a CustomError for unknown errors', async () => {
+    (mockPaymentsUpdate as jest.Mock).mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+
+    await expect(updatePaymentWebhookUrl('tr_WDqYK6vllg', 'https://new.example.com/webhook')).rejects.toThrow(
+      'SCTM - updatePaymentWebhookUrl - Failed to update payment with unknown errors',
+    );
   });
 });
