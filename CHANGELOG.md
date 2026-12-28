@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 Added
 
-- After a deployment, the post-deploy script points the webhook URL of open Mollie payments to the new deployment and pulls the current status of payments whose webhooks went to the old one. See [Updating the connector](./docs/UpdatingTheConnector.md).
+- After a deployment, the post-deploy script points the webhook URL of open Mollie payments from the last 100 days to the new deployment and pulls the current status of payments whose webhooks went to the old one. See [Updating the connector](./docs/UpdatingTheConnector.md).
 - Before a refund, capture or cancellation, the connector points the payment's webhook URL to the current deployment if it points elsewhere.
 
 Fixed

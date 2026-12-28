@@ -4,6 +4,8 @@ import { PaymentResponseStatus } from 'mollie-api-typescript/models';
 import { MolliePayment } from '../../src/types/mollie.types';
 import {
   getMolliePaymentIds,
+  hasInitialTransaction,
+  MIGRATION_MAX_AGE_DAYS,
   MIGRATION_PAGE_SIZE,
   migrateWebhookUrls,
   needsResync,
@@ -101,6 +103,30 @@ describe('Test needsResync', () => {
   });
 });
 
+describe('Test hasInitialTransaction', () => {
+  it('should detect an Initial transaction', () => {
+    expect(
+      hasInitialTransaction(
+        ctPayment('p1', [
+          { type: 'Charge', interactionId: 'tr_1', state: 'Success' },
+          { type: 'Refund', state: 'Initial' },
+        ]),
+      ),
+    ).toBe(true);
+  });
+
+  it('should ignore Pending and final transactions', () => {
+    expect(
+      hasInitialTransaction(
+        ctPayment('p1', [
+          { type: 'Charge', interactionId: 'tr_1', state: 'Pending' },
+          { type: 'Refund', interactionId: 're_1', state: 'Success' },
+        ]),
+      ),
+    ).toBe(false);
+  });
+});
+
 describe('Test migrateWebhookUrls', () => {
   afterEach(() => {
     jest.clearAllMocks();
@@ -129,6 +155,40 @@ describe('Test migrateWebhookUrls', () => {
     expect(result).toEqual({ scanned: 3, updated: 2, resynced: 1, failed: 0 });
     expect(logger.info).toHaveBeenCalledWith(
       'SCTM - migrateWebhookUrls - scanned: 3, updated: 2, resynced: 1, failed: 0',
+    );
+  });
+
+  it('should only read payments created in the last MIGRATION_MAX_AGE_DAYS days', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-28T12:00:00.000Z') });
+    (getPaymentsWithOpenTransactions as jest.Mock).mockReturnValueOnce([]);
+
+    await migrateWebhookUrls(NEW_WEBHOOK_URL);
+
+    expect(MIGRATION_MAX_AGE_DAYS).toBe(100);
+    expect(getPaymentsWithOpenTransactions).toHaveBeenCalledWith(
+      '2026-09-19T12:00:00.000Z',
+      MIGRATION_PAGE_SIZE,
+      undefined,
+    );
+    jest.useRealTimers();
+  });
+
+  it('should update the URL but not resync a payment with an Initial transaction', async () => {
+    (getPaymentsWithOpenTransactions as jest.Mock).mockReturnValueOnce([
+      ctPayment('p1', [
+        { type: 'Charge', interactionId: 'tr_paid', state: 'Success' },
+        { type: 'Refund', state: 'Initial' },
+      ]),
+    ]);
+    mockMolliePayments([molliePayment('tr_paid', PaymentResponseStatus.Paid)]);
+
+    const result = await migrateWebhookUrls(NEW_WEBHOOK_URL);
+
+    expect(updatePaymentWebhookUrl).toHaveBeenCalledWith('tr_paid', NEW_WEBHOOK_URL);
+    expect(handlePaymentWebhook).not.toHaveBeenCalled();
+    expect(result).toEqual({ scanned: 1, updated: 1, resynced: 0, failed: 0 });
+    expect(logger.warn).toHaveBeenCalledWith(
+      'SCTM - migrateWebhookUrls - Skipped status sync because of an Initial transaction, Mollie Payment ID: tr_paid, CommerceTools Payment ID: p1',
     );
   });
 
@@ -187,8 +247,9 @@ describe('Test migrateWebhookUrls', () => {
     const result = await migrateWebhookUrls(NEW_WEBHOOK_URL);
 
     expect(getPaymentsWithOpenTransactions).toHaveBeenCalledTimes(2);
-    expect(getPaymentsWithOpenTransactions).toHaveBeenNthCalledWith(1, MIGRATION_PAGE_SIZE, undefined);
-    expect(getPaymentsWithOpenTransactions).toHaveBeenNthCalledWith(2, MIGRATION_PAGE_SIZE, 'p099');
+    const createdAfter = (getPaymentsWithOpenTransactions as jest.Mock).mock.calls[0][0];
+    expect(getPaymentsWithOpenTransactions).toHaveBeenNthCalledWith(1, createdAfter, MIGRATION_PAGE_SIZE, undefined);
+    expect(getPaymentsWithOpenTransactions).toHaveBeenNthCalledWith(2, createdAfter, MIGRATION_PAGE_SIZE, 'p099');
     expect(result.scanned).toBe(MIGRATION_PAGE_SIZE + 1);
   });
 

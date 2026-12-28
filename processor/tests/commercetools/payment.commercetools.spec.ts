@@ -202,7 +202,7 @@ describe('Test payment.commercetools', () => {
     }
   });
 
-  it('getPaymentsWithOpenTransactions should query payments with open transactions sorted by id', async () => {
+  it('getPaymentsWithOpenTransactions should query recent payments with open transactions sorted by id', async () => {
     const getPayments = jest.fn();
 
     (createApiRoot as jest.Mock).mockReturnValue({
@@ -215,11 +215,11 @@ describe('Test payment.commercetools', () => {
       execute: jest.fn().mockReturnValue({ body: { results: [CTPayment] } }),
     });
 
-    const result = await getPaymentsWithOpenTransactions(100);
+    const result = await getPaymentsWithOpenTransactions('2026-09-19T00:00:00.000Z', 100);
 
     expect(getPayments).toHaveBeenCalledWith({
       queryArgs: {
-        where: 'transactions(state="Initial" or state="Pending")',
+        where: 'createdAt > "2026-09-19T00:00:00.000Z" and transactions(state="Initial" or state="Pending")',
         sort: 'id asc',
         limit: 100,
         withTotal: false,
@@ -241,11 +241,12 @@ describe('Test payment.commercetools', () => {
       execute: jest.fn().mockReturnValue({ body: { results: [] } }),
     });
 
-    await getPaymentsWithOpenTransactions(50, 'payment-id');
+    await getPaymentsWithOpenTransactions('2026-09-19T00:00:00.000Z', 50, 'payment-id');
 
     expect(getPayments).toHaveBeenCalledWith({
       queryArgs: {
-        where: 'transactions(state="Initial" or state="Pending") and id > "payment-id"',
+        where:
+          'createdAt > "2026-09-19T00:00:00.000Z" and transactions(state="Initial" or state="Pending") and id > "payment-id"',
         sort: 'id asc',
         limit: 50,
         withTotal: false,

@@ -19,8 +19,10 @@ Mollie calls the webhook URL that the connector set when it created the payment:
 
 The connector moves these payments to the new deployment:
 
-- **Open payments**: the post-deploy script of the new deployment sets the webhook URL of every Mollie payment whose commercetools payment has a transaction in state `Initial` or `Pending`. This covers open and pending payments, authorized payments waiting for capture, and pending refunds. For a payment whose status changed while its webhook went to the old deployment, the script then reads the current status from Mollie and updates the commercetools payment, as the webhook would have done.
-- **Paid payments**: before the connector creates a refund, captures or cancels a payment, it sets the payment's webhook URL to the current deployment if it points elsewhere.
+- **Open payments**: the post-deploy script of the new deployment sets the webhook URL of every Mollie payment whose commercetools payment was created in the last 100 days and has a transaction in state `Initial` or `Pending`. This covers open and pending payments, authorized payments waiting for capture, and pending refunds. For a payment whose status changed while its webhook went to the old deployment, the script then reads the current status from Mollie and updates the commercetools payment, as the webhook would have done. Older payments are final at Mollie and stay unchanged.
+- **Paid and older payments**: before the connector creates a refund, captures or cancels a payment, it sets the payment's webhook URL to the current deployment if it points elsewhere.
+
+The script does not update a commercetools payment that has a transaction in state `Initial`, such as a refund that was never processed. The update would run the payment API extension, which would then execute that request. The script logs these payments with `Skipped status sync because of an Initial transaction`; check them and remove or complete the open request.
 
 The post-deploy log shows the result as `SCTM - migrateWebhookUrls - scanned: <n>, updated: <n>, resynced: <n>, failed: <n>`. Payments that failed are logged with their Mollie and commercetools payment IDs. A failed migration does not fail the deployment. To retry, redeploy the new deployment, which runs the post-deploy script again.
 

@@ -4,12 +4,15 @@ import { Payment } from '@commercetools/platform-sdk';
 import { getPaymentsWithOpenTransactions } from '../commercetools/payment.commercetools';
 import { getPaymentById, updatePaymentWebhookUrl } from '../mollie/payment.mollie';
 import { handlePaymentWebhook } from './payment.service';
-import { CTTransactionType } from '../types/commercetools.types';
+import { CTTransactionState, CTTransactionType } from '../types/commercetools.types';
 import { logger } from '../utils/logger.utils';
 import { toErrorLog } from '../utils/error.utils';
 
 export const MIGRATION_PAGE_SIZE = 100;
 export const MIGRATION_CONCURRENCY = 5;
+// Open payments and authorizations expire well within this window (bank transfer due date at most 100 days,
+// authorizations about 30 days). Older payments are final at Mollie and are not changed on deploy.
+export const MIGRATION_MAX_AGE_DAYS = 100;
 
 const MOLLIE_PAYMENT_ID_PREFIX = 'tr_';
 
@@ -58,6 +61,14 @@ export const needsResync = (ctPayment: Payment, molliePayment: MolliePayment): b
   }
 };
 
+/**
+ * A resync updates the commercetools payment, and every update runs the payment API extension. An Initial
+ * transaction is an open request (refund, cancel, new payment) that the extension would execute then, for
+ * example a refund that failed months ago. The resync must not trigger it.
+ */
+export const hasInitialTransaction = (ctPayment: Payment): boolean =>
+  ctPayment.transactions.some((transaction) => transaction.state === CTTransactionState.Initial);
+
 const migrateMolliePayment = async (
   ctPayment: Payment,
   molliePaymentId: string,
@@ -73,6 +84,14 @@ const migrateMolliePayment = async (
     await updatePaymentWebhookUrl(molliePaymentId, webhookUrl);
 
     if (!needsResync(ctPayment, molliePayment)) {
+      return 'updated';
+    }
+
+    if (hasInitialTransaction(ctPayment)) {
+      logger.warn(
+        `SCTM - migrateWebhookUrls - Skipped status sync because of an Initial transaction, Mollie Payment ID: ${molliePaymentId}, CommerceTools Payment ID: ${ctPayment.id}`,
+      );
+
       return 'updated';
     }
 
@@ -127,19 +146,20 @@ const runWithConcurrency = async <T>(items: T[], limit: number, worker: (item: T
  * Points the webhook URL of every Mollie payment that can still change to the given URL, and pulls the
  * current Mollie status for those whose webhooks may have gone to a removed deployment.
  *
- * Covers commercetools payments with a transaction in state Initial or Pending: open payments, authorized
- * payments waiting for capture and pending refunds. Paid payments are updated when the connector acts on them
- * (see ensureCurrentWebhookUrl). A failure for one payment is logged and does not stop the others.
+ * Covers commercetools payments created in the last MIGRATION_MAX_AGE_DAYS days with a transaction in state
+ * Initial or Pending: open payments, authorized payments waiting for capture and pending refunds. Paid and older
+ * payments are updated when the connector acts on them (see ensureCurrentWebhookUrl). A failure for one payment is logged and does not stop the others.
  *
  * @param {string} webhookUrl - The webhook URL of the current deployment.
  * @return {Promise<WebhookMigrationResult>} The counts of the run.
  */
 export const migrateWebhookUrls = async (webhookUrl: string): Promise<WebhookMigrationResult> => {
   const result: WebhookMigrationResult = { scanned: 0, updated: 0, resynced: 0, failed: 0 };
+  const createdAfter = new Date(Date.now() - MIGRATION_MAX_AGE_DAYS * 24 * 60 * 60 * 1000).toISOString();
   let afterId: string | undefined;
 
   for (;;) {
-    const page = await getPaymentsWithOpenTransactions(MIGRATION_PAGE_SIZE, afterId);
+    const page = await getPaymentsWithOpenTransactions(createdAfter, MIGRATION_PAGE_SIZE, afterId);
 
     await runWithConcurrency(page.filter(isMolliePayment), MIGRATION_CONCURRENCY, (ctPayment) =>
       migrateCtPayment(ctPayment, webhookUrl, result),
