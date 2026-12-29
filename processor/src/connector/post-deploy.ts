@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import { assertError, assertString } from '../utils/assert.utils';
-import { createExtensionAndCustomFields } from '../service/connector.service';
+import { createExtensionAndCustomFields, migrateWebhookUrlsToDeployment } from '../service/connector.service';
 
 const CONNECT_APPLICATION_URL_KEY = 'CONNECT_SERVICE_URL';
 
@@ -12,6 +12,7 @@ async function postDeploy(properties: Map<string, unknown>): Promise<void> {
   assertString(applicationUrl, CONNECT_APPLICATION_URL_KEY);
 
   await createExtensionAndCustomFields(applicationUrl);
+  await migrateWebhookUrlsToDeployment(applicationUrl);
 }
 
 async function run(): Promise<void> {

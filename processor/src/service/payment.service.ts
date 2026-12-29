@@ -64,6 +64,7 @@ import {
   getPaymentRefund,
   listPaymentRefunds,
 } from '../mollie/refund.mollie';
+import { ensureCurrentWebhookUrl } from './webhookUrl.service';
 import {
   ApplePaySessionRequest,
   CreateCaptureParameters,
@@ -678,6 +679,9 @@ export const handleCreateRefund = async (ctPayment: Payment): Promise<Controller
     amount: makeMollieAmount(initialRefundTransaction?.amount as CentPrecisionMoney),
   };
 
+  // The refund status comes through the payment's webhook, so it must point to this deployment.
+  await ensureCurrentWebhookUrl(paymentCreateRefundParams.paymentId);
+
   const refund = await createPaymentRefund(paymentCreateRefundParams);
 
   updateActions.push(
@@ -903,6 +907,8 @@ export const handleCancelPayment = async (ctPayment: Payment): Promise<Controlle
 
   const molliePayment = await getPaymentById(successAuthorizationTransaction?.interactionId as string);
 
+  await ensureCurrentWebhookUrl(molliePayment);
+
   if (molliePayment.method === MethodResponse.Klarna && molliePayment.status === PaymentResponseStatus.Authorized) {
     await releaseAuthorizationPayment(molliePayment.id);
   } else {
@@ -979,6 +985,8 @@ export const handleCapturePayment = async (ctPayment: Payment): Promise<Controll
       `SCTM - handleCapturePayment - Payment is not authorized or capture mode is not manual, Mollie Payment ID: ${molliePayment.id}`,
     );
   }
+
+  await ensureCurrentWebhookUrl(molliePayment);
 
   const createParams: CreateCaptureParameters = {
     paymentId: molliePayment.id,

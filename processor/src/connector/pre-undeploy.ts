@@ -4,7 +4,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 async function preUndeploy(): Promise<void> {
-  await removeExtension();
+  await removeExtension(process.env.CONNECT_SERVICE_URL);
 }
 
 async function run(): Promise<void> {
