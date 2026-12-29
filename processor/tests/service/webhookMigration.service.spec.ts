@@ -93,6 +93,27 @@ describe('Test needsResync', () => {
     expect(needsResync(payment, molliePayment('tr_1', PaymentResponseStatus.Authorized))).toBe(true);
   });
 
+  it.each([PaymentResponseStatus.Expired, PaymentResponseStatus.Failed, PaymentResponseStatus.Canceled])(
+    'should not resync a %s payment that already has its Authorization Failure transaction',
+    (status) => {
+      const reported = ctPayment('p1', [
+        { type: 'Charge', interactionId: 'tr_1', state: 'Pending' },
+        { type: 'Authorization', interactionId: 'tr_1', state: 'Failure' },
+      ]);
+
+      expect(needsResync(reported, molliePayment('tr_1', status))).toBe(false);
+    },
+  );
+
+  it('should resync an expired payment whose Authorization is still Success', () => {
+    const authorized = ctPayment('p1', [
+      { type: 'Charge', interactionId: 'tr_1', state: 'Pending' },
+      { type: 'Authorization', interactionId: 'tr_1', state: 'Success' },
+    ]);
+
+    expect(needsResync(authorized, molliePayment('tr_1', PaymentResponseStatus.Expired))).toBe(true);
+  });
+
   it('should not resync an authorized payment that already has its Authorization transaction', () => {
     const authorized = ctPayment('p1', [
       { type: 'Charge', interactionId: 'tr_1' },

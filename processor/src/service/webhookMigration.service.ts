@@ -4,7 +4,7 @@ import { Payment } from '@commercetools/platform-sdk';
 import { getPaymentsWithOpenTransactions } from '../commercetools/payment.commercetools';
 import { getPaymentById, updatePaymentWebhookUrl } from '../mollie/payment.mollie';
 import { handlePaymentWebhook } from './payment.service';
-import { CTTransactionState, CTTransactionType } from '../types/commercetools.types';
+import { CTTransactionState, CTTransactionType, molliePaymentToCTStatusMap } from '../types/commercetools.types';
 import { logger } from '../utils/logger.utils';
 import { toErrorLog } from '../utils/error.utils';
 
@@ -42,23 +42,24 @@ export const getMolliePaymentIds = (ctPayment: Payment): string[] => {
 /**
  * Whether a missed webhook may have left the commercetools payment behind the Mollie payment.
  *
- * Open and pending payments have nothing to report yet. An authorized payment is reported once with an
- * Authorization transaction; the webhook handler adds another one on every call, so it only runs if that
- * transaction is missing.
+ * Open and pending payments have nothing to report yet. For a manual-capture payment that is not paid, the
+ * webhook handler adds an Authorization transaction on every call (Success for authorized, Failure for expired,
+ * failed or canceled). If that transaction already exists, the webhook did arrive, and a resync would only add a
+ * duplicate. For all other cases the handler compares states and changes nothing that is already up to date.
  */
 export const needsResync = (ctPayment: Payment, molliePayment: MolliePayment): boolean => {
-  switch (molliePayment.status) {
-    case PaymentResponseStatus.Open:
-    case PaymentResponseStatus.Pending:
-      return false;
-    case PaymentResponseStatus.Authorized:
-      return !ctPayment.transactions.some(
-        (transaction) =>
-          transaction.type === CTTransactionType.Authorization && transaction.interactionId === molliePayment.id,
-      );
-    default:
-      return true;
+  if (molliePayment.status === PaymentResponseStatus.Open || molliePayment.status === PaymentResponseStatus.Pending) {
+    return false;
   }
+
+  const reportedState = molliePaymentToCTStatusMap[molliePayment.status];
+
+  return !ctPayment.transactions.some(
+    (transaction) =>
+      transaction.type === CTTransactionType.Authorization &&
+      transaction.interactionId === molliePayment.id &&
+      transaction.state === reportedState,
+  );
 };
 
 /**
